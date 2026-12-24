@@ -2,14 +2,29 @@
 
 A macOS menu bar app with one switch per external volume: on = mounted, off = unmounted.
 
+## Why
+
+Finder can eject an external disk, but it cannot bring it back: for that you open Disk Utility or replug the cable. I wanted both in the menu bar, one switch per disk. The tools I found did much more than that, or something else, so I made a small one that does only this and leaves the rules to Finder.
+
+## What it does
+
 - State comes from Disk Arbitration events, so it follows Finder and Disk Utility.
 - A volume that Finder does not let you eject (such as the one with your home folder) shows a lock. macOS asks once for permission to control Finder.
+- The disk icon is an outline when off, solid when on, and an outline with a bolt when it cannot be switched.
 - A ring around the disk icon shows how full the volume is; point at the icon for the percentage.
 - Right-click the menu bar icon for "Open at Login" and "Quit".
 - Unmounts are never forced: a volume in use stays connected and the row says so.
 - Internal disks, EFI partitions and disk images are not listed.
 
 The UI follows the system language: English, Simplified Chinese or Japanese (English otherwise). To try one: add `-AppleLanguages "(ja)"` to a command below.
+
+## Install
+
+Download the zip from [Releases](https://github.com/gimwachan-git/disk-switch/releases/latest), unzip it and move `DiskSwitch.app` to Applications. Needs macOS 14 or later, Apple silicon or Intel. To update, replace the app with the newer one.
+
+On first use, allow DiskSwitch to control Finder: it asks Finder which disks can be ejected.
+
+## Build it yourself
 
 Build and install: `./build.sh install` (needs Xcode or its Command Line Tools).
 

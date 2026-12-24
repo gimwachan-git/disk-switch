@@ -7,6 +7,10 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let store = DiskStore()
     private let popover = NSPopover()
     private var item: NSStatusItem!
+    private var closingClick: TimeInterval?
+    /// Invisible. A popover is always centered on something, so this gives it something
+    /// whose middle is right for a popover that ends at the icon's right edge.
+    private let anchor = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let content = NSHostingController(rootView: MenuView(store: store))
@@ -14,9 +18,20 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.contentViewController = content
         popover.behavior = .transient
         popover.delegate = self
+        // The arrow would point beside the icon. There is no public setting for it.
+        if popover.responds(to: Selector(("setShouldHideAnchor:"))) {
+            popover.setValue(true, forKey: "shouldHideAnchor")
+        }
+        anchor.alphaValue = 0
+        anchor.ignoresMouseEvents = true
+        anchor.level = .statusBar
+        anchor.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "externaldrive", accessibilityDescription: "DiskSwitch")
+        let icon = NSImage(named: "MenuBarIcon")
+        icon?.isTemplate = true
+        icon?.accessibilityDescription = "DiskSwitch"
+        item.button?.image = icon
         item.button?.target = self
         item.button?.action = #selector(clicked)
         // On mouse up, the press has already closed the open popover and the release would reopen it.
@@ -33,18 +48,33 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func togglePopover() {
-        guard let button = item.button else { return }
+        guard let button = item.button, let window = button.window, let content = popover.contentViewController else { return }
         if popover.isShown { return popover.performClose(nil) }
+        // The same click has just closed the popover: do not reopen it.
+        if let closingClick, closingClick == NSApp.currentEvent?.timestamp { return }
         store.askFinder()
         store.refreshUsage()
         NSApp.activate()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        // Right edges line up, so the switches are straight below the icon.
+        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let width = content.view.fittingSize.width
+        let arrowSpace: CGFloat = 8
+        anchor.setFrame(NSRect(x: icon.maxX - width, y: icon.minY + arrowSpace,
+                               width: width, height: max(icon.height - arrowSpace, 1)), display: false)
+        anchor.orderFrontRegardless()
+        guard let view = anchor.contentView else { return }
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        content.view.window?.makeKey()
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        closingClick = NSApp.currentEvent?.type == .leftMouseDown ? NSApp.currentEvent?.timestamp : nil
     }
 
     /// Gives the focus back to the app the owner was using. Staying active without a
     /// window can keep the menu bar visible over a full-screen app.
     func popoverDidClose(_ notification: Notification) {
+        anchor.orderOut(nil)
         if NSApp.isActive { NSApp.hide(nil) }
     }
 

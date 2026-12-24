@@ -36,7 +36,7 @@ private struct VolumeRow: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            VolumeIcon(volume: volume, showsUsage: showsUsage)
+            VolumeIcon(volume: volume, isLocked: isLocked, showsUsage: showsUsage)
             VStack(alignment: .leading, spacing: 1) {
                 Text(volume.name).lineLimit(1)
                 if let error = store.errors[volume.id] {
@@ -52,9 +52,11 @@ private struct VolumeRow: View {
         .padding(.vertical, 5)
     }
 
+    private var isLocked: Bool { volume.isMounted && store.canDisconnect(volume) == false }
+
     @ViewBuilder private var control: some View {
         let isWaitingForFinder = volume.isMounted && store.canDisconnect(volume) == nil
-        if volume.isMounted, store.canDisconnect(volume) == false {
+        if isLocked {
             Image(systemName: "lock.fill")
                 .foregroundStyle(.tertiary)
                 .frame(width: 28)
@@ -76,8 +78,10 @@ private struct VolumeRow: View {
 }
 
 /// Disk icon inside a ring of its used space; the pointer turns the icon into the percentage.
+/// Outline: off. Solid: on. Outline with a bolt: cannot be switched.
 private struct VolumeIcon: View {
     let volume: Volume
+    let isLocked: Bool
     let showsUsage: Bool
     @State private var isHovered = false
 
@@ -99,8 +103,9 @@ private struct VolumeIcon: View {
                     .lineLimit(1)
                     .padding(.horizontal, 3)
             } else {
-                Image(systemName: volume.isMounted ? "externaldrive.fill" : "externaldrive")
-                    .font(.system(size: 13))
+                // Image("DiskOn") finds only asset catalogs, not plain files.
+                Image(nsImage: NSImage(named: isLocked ? "DiskLocked" : volume.isMounted ? "DiskOn" : "DiskOff") ?? NSImage())
+                    .renderingMode(.template)
                     .foregroundStyle(volume.isMounted ? .primary : .tertiary)
             }
         }
