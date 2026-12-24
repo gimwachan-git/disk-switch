@@ -13,5 +13,5 @@ The UI follows the system language: English, Simplified Chinese or Japanese (Eng
 
 Build and install: `./build.sh install` (needs Xcode or its Command Line Tools).
 
-Check: `./verify.sh` (see `CLAUDE.md`). Terminal checks, using the same code as the menu:
+Check: `./verify.sh`, or `./verify.sh <volume>` to also switch that volume (it must start unmounted, and ends unmounted). Terminal checks, using the same code as the menu:
 `build/DiskSwitch.app/Contents/MacOS/DiskSwitch --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]`
