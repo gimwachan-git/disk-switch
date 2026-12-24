@@ -1,0 +1,38 @@
+# DiskSwitch — Overview
+
+## Goal (one sentence)
+
+A macOS menu bar app that lets the owner connect and disconnect external volumes with one switch each, without opening Disk Utility.
+
+## Project Parameters (why the process is this weight)
+
+- **Participants / co-location**: one owner plus an AI agent
+- **Feedback loop**: seconds (`./build.sh`, then `--list`)
+- **Failure cost**: internal tool, with one costly mistake: disconnecting the volume that holds the home folder
+- **Regulation / contract**: none
+- **Lifetime & scale**: years, one Mac, no growth expected
+
+> Process weight: light. `sop-specify` is cut (rules live in `CLAUDE.md`), no CI;
+> `./verify.sh` is the gate and covers the one costly mistake.
+
+## Scope (in)
+
+- List external volumes, mounted or not
+- One switch per volume: mount / unmount
+- Lock the volume that holds the home folder
+- Open at login (off until the owner turns it on)
+
+## Out of Scope (for now)
+
+Each is a decision; write an ADR first.
+
+- Eject (power down) of whole disks
+- Forced unmount
+- Network shares, disk images, internal disks
+- Automatic unmount on sleep or idle, keyboard shortcuts
+- Unlocking encrypted volumes with a password prompt
+- Distribution to others (Developer ID, notarization)
+
+## Open Questions (to decide)
+
+- Owner confirmation of [ADR-0002](adr/0002-never-force-and-lock-home-volume.md)
