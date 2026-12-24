@@ -19,7 +19,7 @@ A macOS menu bar app that lets the owner connect and disconnect external volumes
 
 - List external volumes, mounted or not
 - One switch per volume: mount / unmount
-- Lock the volume that holds the home folder
+- Offer to disconnect only what Finder lets the owner eject
 - Open at login (off until the owner turns it on)
 
 ## Out of Scope (for now)
@@ -35,4 +35,4 @@ Each is a decision; write an ADR first.
 
 ## Open Questions (to decide)
 
-- Owner confirmation of [ADR-0002](adr/0002-never-force-and-lock-home-volume.md)
+None yet.

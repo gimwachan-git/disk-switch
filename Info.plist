@@ -7,9 +7,10 @@
 	<key>CFBundleDisplayName</key><string>磁盘开关</string>
 	<key>CFBundleExecutable</key><string>DiskSwitch</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>0.2.0</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSUIElement</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>用来询问访达哪些磁盘可以推出，和访达保持一致。</string>
 </dict>
 </plist>

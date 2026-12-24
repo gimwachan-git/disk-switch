@@ -3,7 +3,7 @@
 A macOS menu bar app with one switch per external volume: on = mounted, off = unmounted.
 
 - State comes from Disk Arbitration events, so it follows Finder and Disk Utility.
-- The volume that holds the home folder shows a lock and cannot be disconnected.
+- A volume that Finder does not let you eject (such as the one with your home folder) shows a lock. macOS asks once for permission to control Finder.
 - Unmounts are never forced: a volume in use stays connected and the row says so.
 - Internal disks, EFI partitions and disk images are not listed.
 

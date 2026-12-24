@@ -11,6 +11,13 @@ struct MenuView: View {
                 Text("没有外接磁盘").foregroundStyle(.secondary).padding(14)
             }
             ForEach(store.volumes) { VolumeRow(store: store, volume: $0) }
+            if store.finderNotAllowed {
+                Button("请允许“磁盘开关”控制访达…") { openAutomationSettings() }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+            }
             Divider().padding(.vertical, 4)
             HStack {
                 Toggle("开机启动", isOn: $opensAtLogin)
@@ -26,6 +33,12 @@ struct MenuView: View {
         }
         .padding(.vertical, 6)
         .frame(width: 270)
+        .onAppear { store.askFinder() }
+    }
+
+    private func openAutomationSettings() {
+        let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+        NSWorkspace.shared.open(URL(string: pane)!)
     }
 
     private func setOpensAtLogin(_ on: Bool) {
@@ -61,10 +74,12 @@ private struct VolumeRow: View {
     }
 
     @ViewBuilder private var control: some View {
-        if volume.isLocked {
-            Image(systemName: "lock.fill")
-                .foregroundStyle(.tertiary)
-                .help("主目录在这块盘上，不能断开")
+        if volume.isMounted, store.canDisconnect(volume) != true {
+            if store.canDisconnect(volume) == false {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(.tertiary)
+                    .help("访达不允许推出这块盘")
+            }
         } else if store.busy.contains(volume.id) {
             ProgressView().controlSize(.small)
         } else {

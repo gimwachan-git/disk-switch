@@ -7,8 +7,6 @@ struct Volume: Identifiable, Equatable {
     var mountPath: String?
     var size: Int64
     var free: Int64?
-    /// Holds the home folder or this app: must never be disconnected from here.
-    var isLocked: Bool
     var isMounted: Bool { mountPath != nil }
 }
 
@@ -18,6 +16,10 @@ final class DiskStore: ObservableObject {
     @Published private(set) var volumes: [Volume] = []
     @Published private(set) var busy: Set<String> = []
     @Published private(set) var errors: [String: String] = [:]
+    /// Mount path -> whether Finder lets it be ejected.
+    @Published private(set) var ejectable: [String: Bool] = [:]
+    @Published private(set) var finderNotAllowed = false
+    private var isAskingFinder = false
 
     private let session = DASessionCreate(kCFAllocatorDefault)!
     private static let efiPartition = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
@@ -49,13 +51,16 @@ final class DiskStore: ObservableObject {
     private func update(_ disk: DADisk) {
         guard let id = Self.bsdName(disk) else { return }
         guard let volume = Self.volume(id: id, disk: disk) else { return remove(disk) }
-        if volumes.first(where: { $0.id == id })?.isMounted != volume.isMounted {
-            errors[id] = nil
-        }
+        let mountChanged = volumes.first(where: { $0.id == id })?.mountPath != volume.mountPath
+        if mountChanged { errors[id] = nil }
         // Publish once: a row that is removed and re-added flickers.
         let others = volumes.filter { $0.id != id }
         volumes = (others + [volume])
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if mountChanged, let path = volume.mountPath {
+            ejectable[path] = nil
+            askFinder()
+        }
     }
 
     private func remove(_ disk: DADisk) {
@@ -79,8 +84,7 @@ final class DiskStore: ObservableObject {
             name: info[kDADiskDescriptionVolumeNameKey] as? String ?? id,
             mountPath: path,
             size: (info[kDADiskDescriptionMediaSizeKey] as? NSNumber)?.int64Value ?? 0,
-            free: path.flatMap(freeSpace),
-            isLocked: isInUseBySystem(id))
+            free: path.flatMap(freeSpace))
     }
 
     private static func freeSpace(_ path: String) -> Int64? {
@@ -89,18 +93,26 @@ final class DiskStore: ObservableObject {
         return values?.volumeAvailableCapacity.map(Int64.init)
     }
 
-    private static func isInUseBySystem(_ id: String) -> Bool {
-        ["/", NSHomeDirectory(), Bundle.main.bundlePath].contains { device(of: $0) == id }
+    /// Finder's answer; nil until Finder has given one.
+    func canDisconnect(_ volume: Volume) -> Bool? {
+        volume.mountPath.flatMap { ejectable[$0] }
     }
 
-    /// BSD name of the volume that holds `path`.
-    private static func device(of path: String) -> String? {
-        var fs = statfs()
-        guard statfs(path, &fs) == 0 else { return nil }
-        let name = withUnsafeBytes(of: fs.f_mntfromname) { raw in
-            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+    /// Finder learns about a new volume about a second after Disk Arbitration
+    /// does, so ask again until it knows every mounted one.
+    func askFinder(attempts: Int = 20) {
+        guard !isAskingFinder else { return }
+        isAskingFinder = true
+        Finder.ejectableDisks { [self] result in
+            isAskingFinder = false
+            switch result {
+            case .success(let disks): (ejectable, finderNotAllowed) = (disks, false)
+            case .failure(let failure): finderNotAllowed = failure == .notAllowed
+            }
+            let isWaiting = volumes.contains { $0.isMounted && canDisconnect($0) == nil }
+            guard isWaiting, !finderNotAllowed, attempts > 1 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.askFinder(attempts: attempts - 1) }
         }
-        return name.replacingOccurrences(of: "/dev/", with: "")
     }
 
     // MARK: - Actions
@@ -116,10 +128,8 @@ final class DiskStore: ObservableObject {
 
     /// Mounts or unmounts; never forced, so a volume in use stays connected.
     func setMounted(_ volume: Volume, _ mount: Bool) {
-        // Ask again instead of trusting the row: a wrong unmount here would
-        // pull the home folder away.
-        guard mount || !(volume.isLocked || Self.isInUseBySystem(volume.id)) else {
-            errors[volume.id] = "主目录在这块盘上，不能断开"
+        guard mount || canDisconnect(volume) == true else {
+            errors[volume.id] = "访达不允许推出这块盘"
             return
         }
         guard !busy.contains(volume.id),

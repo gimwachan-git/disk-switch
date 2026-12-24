@@ -8,6 +8,7 @@ enum CommandLineTool {
     static func run(_ args: [String]) {
         let store = DiskStore()
         wait(1)
+        waitForFinder(store)
         switch args[0] {
         case "--list":
             break
@@ -17,6 +18,7 @@ enum CommandLineTool {
             store.setMounted(matches[0], args[2] == "on")
             for _ in 0..<300 where !store.busy.isEmpty { wait(0.1) }
             wait(0.5)
+            waitForFinder(store)
         case "--watch" where args.count == 2:
             let changes = store.$volumes.sink { volumes in
                 print(volumes.map { "\($0.name) \($0.isMounted ? "on" : "off") " }.joined(separator: "; "))
@@ -30,7 +32,7 @@ enum CommandLineTool {
             fail("usage: --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png>")
         }
         for v in store.volumes {
-            print(v.id, v.name, v.isMounted ? "on" : "off", v.isLocked ? "locked" : "-",
+            print(v.id, v.name, v.isMounted ? "on" : "off", state(store.canDisconnect(v), v),
                 store.errors[v.id] ?? "")
         }
         exit(store.errors.isEmpty ? 0 : 1)
@@ -38,6 +40,16 @@ enum CommandLineTool {
 
     private static func wait(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    private static func waitForFinder(_ store: DiskStore) {
+        for _ in 0..<100 where store.volumes.contains(where: { $0.isMounted && store.canDisconnect($0) == nil })
+            && !store.finderNotAllowed { wait(0.1) }
+    }
+
+    private static func state(_ canDisconnect: Bool?, _ volume: Volume) -> String {
+        guard volume.isMounted else { return "-" }
+        return canDisconnect.map { $0 ? "-" : "locked" } ?? "unknown"
     }
 
     private static func fail(_ text: String) -> Never {
