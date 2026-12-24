@@ -7,3 +7,12 @@
 "In use by a program, still connected" = "In use by a program, still connected";
 "Could not connect (%@)" = "Could not connect (%@)";
 "Could not disconnect (%@)" = "Could not disconnect (%@)";
+"Check for Updates…" = "Check for Updates…";
+"Up to date" = "Up to date";
+"Update failed" = "Update failed";
+"Update" = "Update";
+"Cancel" = "Cancel";
+"Try Again" = "Try Again";
+"Checking…" = "Checking…";
+"Installing…" = "Installing…";
+"Version and updates" = "Version and updates";

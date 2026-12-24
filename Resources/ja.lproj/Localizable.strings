@@ -7,3 +7,12 @@
 "In use by a program, still connected" = "使用中のため切断できません";
 "Could not connect (%@)" = "接続できません（%@）";
 "Could not disconnect (%@)" = "切断できません（%@）";
+"Check for Updates…" = "アップデートを確認…";
+"Up to date" = "最新バージョンです";
+"Update failed" = "更新できません";
+"Update" = "更新";
+"Cancel" = "キャンセル";
+"Try Again" = "再試行";
+"Checking…" = "確認中…";
+"Installing…" = "インストール中…";
+"Version and updates" = "バージョンと更新";

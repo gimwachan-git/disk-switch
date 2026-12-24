@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuView: View {
     @ObservedObject var store: DiskStore
+    let update: UpdateState
     /// Shows every icon as if the pointer were on it, for snapshots.
     var showsUsage = false
 
@@ -18,8 +19,10 @@ struct MenuView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
             }
+            UpdateSection(state: update)
         }
-        .padding(.vertical, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 3)
         .frame(width: 210)
     }
 

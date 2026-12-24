@@ -3,8 +3,11 @@ import SwiftUI
 
 /// The menu bar icon: a click shows the disks, a right click (or Control-click) shows the app menu.
 /// SwiftUI's MenuBarExtra has no right click.
+@MainActor
 final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let store = DiskStore()
+    private let update = UpdateState()
+    private lazy var updater = Updater(state: update)
     private let popover = NSPopover()
     private var item: NSStatusItem!
     private var closingClick: TimeInterval?
@@ -13,7 +16,7 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let anchor = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let content = NSHostingController(rootView: MenuView(store: store))
+        let content = NSHostingController(rootView: MenuView(store: store, update: update))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
         popover.behavior = .transient
@@ -26,6 +29,8 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         anchor.ignoresMouseEvents = true
         anchor.level = .statusBar
         anchor.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+        _ = updater // starts the daily check
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(named: "MenuBarIcon")
@@ -48,10 +53,14 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func togglePopover() {
-        guard let button = item.button, let window = button.window, let content = popover.contentViewController else { return }
         if popover.isShown { return popover.performClose(nil) }
         // The same click has just closed the popover: do not reopen it.
         if let closingClick, closingClick == NSApp.currentEvent?.timestamp { return }
+        showPopover()
+    }
+
+    private func showPopover() {
+        guard let button = item.button, let window = button.window, let content = popover.contentViewController else { return }
         store.askFinder()
         store.refreshUsage()
         NSApp.activate()
@@ -75,6 +84,7 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// window can keep the menu bar visible over a full-screen app.
     func popoverDidClose(_ notification: Notification) {
         anchor.orderOut(nil)
+        updater.listClosed()
         if NSApp.isActive { NSApp.hide(nil) }
     }
 
@@ -86,9 +96,22 @@ final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             withTitle: String(localized: "Open at Login"), action: #selector(toggleOpensAtLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        let check = menu.addItem(
+            withTitle: String(localized: "Check for Updates…"), action: #selector(checkForUpdates), keyEquivalent: "")
+        check.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Quit"), action: #selector(NSApplication.terminate), keyEquivalent: "q")
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 5), in: button)
+    }
+
+    /// The answer shows in the list.
+    @objc private func checkForUpdates() {
+        updater.check()
+        // Once the menu is gone.
+        DispatchQueue.main.async {
+            self.update.isOpen = true
+            if !self.popover.isShown { self.showPopover() }
+        }
     }
 
     @objc private func toggleOpensAtLogin() {

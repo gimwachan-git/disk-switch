@@ -6,7 +6,7 @@ if !arguments.isEmpty {
     CommandLineTool.run(arguments)
 } else {
     // NSApplication does not keep its delegate alive.
-    withExtendedLifetime(StatusItem()) {
+    withExtendedLifetime(MainActor.assumeIsolated { StatusItem() }) {
         NSApplication.shared.delegate = $0
         NSApplication.shared.run()
     }

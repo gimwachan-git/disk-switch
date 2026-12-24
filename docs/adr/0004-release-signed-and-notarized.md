@@ -1,6 +1,6 @@
 # 0004 — Release a signed and notarized app on GitHub
 
-- Status: Accepted
+- Status: Accepted; the "no automatic updates" part is superseded by 0005
 - Date: 2026-12-24
 - Revises: ADR-0001 (the "signed ad hoc, for this Mac only" consequence)
 

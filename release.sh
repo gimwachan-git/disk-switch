@@ -1,8 +1,10 @@
 #!/bin/sh
-# Makes build/DiskSwitch-<version>.zip: signed with Developer ID, notarized, stapled.
-# "./release.sh publish" uploads that zip to GitHub Releases afterwards.
+# Makes build/DiskSwitch-<version>.zip: signed with Developer ID, notarized, stapled;
+# and build/feed/appcast.xml, which tells installed copies about it.
+# "./release.sh publish" uploads both to GitHub Releases afterwards.
 # Signing and notarization use the Apple account that is logged in to Xcode;
-# there is no certificate or password to set up.
+# there is no certificate or password to set up. The update key is in the login keychain
+# ("disk-switch"); macOS asks the owner before the feed is signed with it.
 set -eu
 cd "$(dirname "$0")"
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -14,17 +16,37 @@ id=$(plutil -extract CFBundleIdentifier raw Info.plist)
 zip=build/DiskSwitch-$version.zip
 tag=v$version
 notes=docs/releases/$version.md
+feed=build/feed
 # What the zip was made from, so that publish cannot upload an outdated one.
-sources() { find Sources Resources Info.plist DiskSwitch.entitlements build.sh -type f ! -name .DS_Store | sort | xargs shasum | shasum; }
+sources() { find Sources Resources Info.plist DiskSwitch.entitlements build.sh sparkle.sh -type f ! -name .DS_Store | sort | xargs shasum | shasum; }
 
 if [ "${1:-}" = publish ]; then
     [ -f "$zip" ] || fail "run ./release.sh first"
     [ -f "$notes" ] || fail "write $notes first"
     [ "$(cat "$zip.sources")" = "$(sources)" ] || fail "the sources changed after $zip was made"
+    grep -q "/$tag/DiskSwitch-$version.zip\"" "$feed/appcast.xml" && cmp -s "$zip" "$feed/DiskSwitch-$version.zip" ||
+        fail "$feed/appcast.xml is not for this zip; run ./release.sh again"
     [ -z "$(git status --porcelain)" ] || fail "commit the changes first"
     [ "$(git rev-parse -q --verify "$tag^{commit}")" = "$(git rev-parse HEAD)" ] || fail "tag this commit $tag first"
     [ -n "$(git ls-remote origin "refs/tags/$tag")" ] || fail "push the tag $tag first"
-    exec gh release create "$tag" "$zip" --verify-tag --title "DiskSwitch $version" --notes-file "$notes"
+    exec gh release create "$tag" "$zip" "$feed/appcast.xml" --verify-tag --title "DiskSwitch $version" --notes-file "$notes"
+fi
+
+# Signs the feed for the finished zip.
+make_feed() {
+    rm -rf "$feed"
+    mkdir -p "$feed"
+    cp "$zip" "$feed/"
+    echo "Signing the update feed (macOS may ask for the keychain)"
+    "$(./sparkle.sh)/bin/generate_appcast" --account disk-switch \
+        --download-url-prefix "https://github.com/gimwachan-git/disk-switch/releases/download/$tag/" "$feed"
+    grep -q 'sparkle:edSignature=' "$feed/appcast.xml" || fail "the update feed is not signed"
+    echo "RELEASE OK: $zip"
+}
+# Already notarized, but the feed was not signed: only that is left.
+if [ -f "$zip" ] && [ "$(cat "$zip.sources" 2>/dev/null)" = "$(sources)" ]; then
+    make_feed
+    exit
 fi
 
 ./verify.sh
@@ -64,9 +86,13 @@ until xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$work/
     sleep 30
 done
 done_app=$work/notarized/DiskSwitch.app
-codesign --verify --strict "$done_app"
+codesign --verify --strict --deep "$done_app"
+# Sparkle's own programs must carry our signature too, or updates fail on other Macs.
+for part in Autoupdate Updater.app Sparkle; do
+    codesign -dv "$done_app/Contents/Frameworks/Sparkle.framework/Versions/B/$part" 2>&1 | grep -q "TeamIdentifier=$team" || fail "$part is not signed by $team"
+done
 xcrun stapler validate "$done_app"
 spctl --assess --type execute --verbose "$done_app"
 ditto -c -k --keepParent "$done_app" "$zip"
 sources > "$zip.sources"
-echo "RELEASE OK: $zip"
+make_feed

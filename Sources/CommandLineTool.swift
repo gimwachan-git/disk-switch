@@ -3,9 +3,11 @@ import Combine
 import SwiftUI
 
 /// Drives the same DiskStore as the menu, for checks from a terminal:
-///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]
+///   --update [install|cancel] |
+///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover|open|<update step>]
 enum CommandLineTool {
     static func run(_ args: [String]) {
+        if args[0] == "--update" { return update(presses: args.dropFirst().first) }
         let store = DiskStore()
         wait(1)
         waitForFinder(store)
@@ -26,10 +28,10 @@ enum CommandLineTool {
             wait(TimeInterval(args[1]) ?? 10)
             changes.cancel()
             exit(0)
-        case "--snapshot" where args.count == 2 || args.dropFirst(2) == ["hover"]:
-            snapshot(store, to: args[1], showsUsage: args.count == 3)
+        case "--snapshot" where args.count == 2 || args.count == 3 && (["hover", "open"].contains(args[2]) || updateSteps[args[2]] != nil):
+            snapshot(store, to: args[1], shows: args.count == 3 ? args[2] : "")
         default:
-            fail("usage: --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]")
+            fail("usage: --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover|open|\(updateSteps.keys.sorted().joined(separator: "|"))]")
         }
         for v in store.volumes {
             print(v.id, v.name, v.isMounted ? "on" : "off", state(store.canDisconnect(v), v),
@@ -37,6 +39,38 @@ enum CommandLineTool {
         }
         exit(store.errors.isEmpty ? 0 : 1)
     }
+
+    /// Checks for an update like the menu does, prints each step and, with "install", presses the button.
+    /// "cancel" also cancels the first download, then goes on.
+    private static func update(presses: String?) {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let state = UpdateState()
+        let updater = MainActor.assumeIsolated { Updater(state: state) }
+        var cancels = presses == "cancel"
+        let steps = state.$step.compactMap { $0 }.sink { step in
+            print(step)
+            fflush(stdout)
+            switch step {
+            case .downloading where cancels:
+                cancels = false
+                DispatchQueue.main.async { state.act() }
+            // Later, because Sparkle first has to finish a cancelled update.
+            case .available where presses != nil: DispatchQueue.main.asyncAfter(deadline: .now() + 1) { state.act() }
+            case .available, .upToDate: exit(0)
+            case .failed: exit(1)
+            default: break
+            }
+        }
+        MainActor.assumeIsolated { updater.check() }
+        withExtendedLifetime(steps) { NSApplication.shared.run() }
+    }
+
+    /// Example update steps, so that every one can be looked at without a real update.
+    private static let updateSteps: [String: UpdateStep] = [
+        "checking": .checking, "up-to-date": .upToDate, "available": .available,
+        "downloading": .downloading(0.45), "installing": .installing,
+        "failed": .failed,
+    ]
 
     private static func wait(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
@@ -57,9 +91,12 @@ enum CommandLineTool {
         exit(2)
     }
 
-    private static func snapshot(_ store: DiskStore, to path: String, showsUsage: Bool) {
+    private static func snapshot(_ store: DiskStore, to path: String, shows: String) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        let view = NSHostingView(rootView: MenuView(store: store, showsUsage: showsUsage).background(Color(nsColor: .windowBackgroundColor)))
+        let update = UpdateState()
+        update.step = updateSteps[shows]
+        if shows == "open" { update.isOpen = true }
+        let view = NSHostingView(rootView: MenuView(store: store, update: update, showsUsage: shows == "hover").background(Color(nsColor: .windowBackgroundColor)))
         view.frame.size = view.fittingSize
         let window = NSWindow(
             contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)

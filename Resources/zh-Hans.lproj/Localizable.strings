@@ -7,3 +7,12 @@
 "In use by a program, still connected" = "有程序正在使用，没有断开";
 "Could not connect (%@)" = "挂载失败（%@）";
 "Could not disconnect (%@)" = "断开失败（%@）";
+"Check for Updates…" = "检查更新…";
+"Up to date" = "已是最新版本";
+"Update failed" = "更新失败";
+"Update" = "更新";
+"Cancel" = "取消";
+"Try Again" = "重试";
+"Checking…" = "正在检查…";
+"Installing…" = "正在安装…";
+"Version and updates" = "版本和更新";

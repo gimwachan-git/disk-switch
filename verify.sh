@@ -52,4 +52,5 @@ if [ $# -eq 1 ]; then
     if grep -vq "$v o" build/watch.txt; then fail "the $v row disappeared during a change"; fi
     echo "ok: follows changes made by other programs"
 fi
+./verify-update.sh
 echo "VERIFY OK"

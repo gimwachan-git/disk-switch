@@ -22,7 +22,8 @@ A macOS menu bar app that lets the owner connect and disconnect external volumes
 - Offer to disconnect only what Finder lets the owner eject
 - UI in English, Simplified Chinese and Japanese, following the system language
 - A signed and notarized zip on GitHub Releases (ADR-0004)
-- Right click on the menu bar icon: open at login (off until the owner turns it on) and quit
+- Right click on the menu bar icon: check for updates, open at login (off until the owner turns it on) and quit
+- Updates: found, downloaded and installed inside the list (ADR-0005)
 
 ## Out of Scope (for now)
 
@@ -33,7 +34,8 @@ Each is a decision; write an ADR first.
 - Network shares, disk images, internal disks
 - Automatic unmount on sleep or idle, keyboard shortcuts
 - Unlocking encrypted volumes with a password prompt
-- Automatic updates, Homebrew, a disk image installer
+- Homebrew, a disk image installer
+- Installing updates without a click, release notes inside the app
 
 ## Open Questions (to decide)
 

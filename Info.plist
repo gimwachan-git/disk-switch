@@ -10,10 +10,14 @@
 	<key>LSHasLocalizedDisplayName</key><true/>
 	<key>CFBundleExecutable</key><string>DiskSwitch</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.4.3</string>
-	<key>CFBundleVersion</key><string>11</string>
+	<key>CFBundleShortVersionString</key><string>0.5.0</string>
+	<key>CFBundleVersion</key><string>12</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSUIElement</key><true/>
+	<key>SUFeedURL</key><string>https://github.com/gimwachan-git/disk-switch/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key><string>pUJa7WwVrDebkXQ4SXRUI+rpCPereEQbokHJ+iONEw8=</string>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 	<key>NSAppleEventsUsageDescription</key><string>DiskSwitch asks Finder which disks can be ejected, to match what Finder shows.</string>
 </dict>
 </plist>

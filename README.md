@@ -12,7 +12,8 @@ Finder can eject an external disk, but it cannot bring it back: for that you ope
 - A volume that Finder does not let you eject (such as the one with your home folder) shows a lock. macOS asks once for permission to control Finder.
 - The disk icon is an outline when off, solid when on, and an outline with a bolt when it cannot be switched.
 - A ring around the disk icon shows how full the volume is; point at the icon for the percentage.
-- Right-click the menu bar icon for "Open at Login" and "Quit".
+- Looks for a new version once a day and says so under the disks; one click on "Update" downloads it, installs it and reopens the app.
+- Right-click the menu bar icon for "Check for Updates…", "Open at Login" and "Quit".
 - Unmounts are never forced: a volume in use stays connected and the row says so.
 - Internal disks, EFI partitions and disk images are not listed.
 
@@ -20,15 +21,15 @@ The UI follows the system language: English, Simplified Chinese or Japanese (Eng
 
 ## Install
 
-Download the zip from [Releases](https://github.com/gimwachan-git/disk-switch/releases/latest), unzip it and move `DiskSwitch.app` to Applications. Needs macOS 14 or later, Apple silicon or Intel. To update, replace the app with the newer one.
+Download the zip from [Releases](https://github.com/gimwachan-git/disk-switch/releases/latest), unzip it and move `DiskSwitch.app` to Applications. Needs macOS 14 or later, Apple silicon or Intel. From 0.5.0 on the app updates itself; an older one has to be replaced by hand once.
 
 On first use, allow DiskSwitch to control Finder: it asks Finder which disks can be ejected.
 
 ## Build it yourself
 
-Build and install: `./build.sh install` (needs Xcode or its Command Line Tools).
+Build and install: `./build.sh install` (needs Xcode or its Command Line Tools; the first build downloads [Sparkle](https://sparkle-project.org), which does the updating).
 
 Check: `./verify.sh`, or `./verify.sh <volume>` to also switch that volume (it must start unmounted, and ends unmounted). Terminal checks, using the same code as the menu:
 `build/DiskSwitch.app/Contents/MacOS/DiskSwitch --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]`
 
-License: [MIT](LICENSE).
+License: [MIT](LICENSE). Sparkle has its own [license](https://github.com/sparkle-project/Sparkle/blob/2.x/LICENSE), included in the app.
