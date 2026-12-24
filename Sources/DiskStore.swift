@@ -6,7 +6,8 @@ struct Volume: Identifiable, Equatable {
     var name: String
     var mountPath: String?
     var size: Int64
-    var free: Int64?
+    /// Used share of the volume, 0...1.
+    var used: Double?
     var isMounted: Bool { mountPath != nil }
 }
 
@@ -84,13 +85,24 @@ final class DiskStore: ObservableObject {
             name: info[kDADiskDescriptionVolumeNameKey] as? String ?? id,
             mountPath: path,
             size: (info[kDADiskDescriptionMediaSizeKey] as? NSNumber)?.int64Value ?? 0,
-            free: path.flatMap(freeSpace))
+            used: path.flatMap(usedShare))
     }
 
-    private static func freeSpace(_ path: String) -> Int64? {
+    private static func usedShare(_ path: String) -> Double? {
         let values = try? URL(fileURLWithPath: path)
-            .resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        return values?.volumeAvailableCapacity.map(Int64.init)
+            .resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+        guard let free = values?.volumeAvailableCapacity, let total = values?.volumeTotalCapacity,
+              total > 0 else { return nil }
+        return 1 - Double(free) / Double(total)
+    }
+
+    /// Disk Arbitration does not report changes in used space.
+    func refreshUsage() {
+        volumes = volumes.map { volume in
+            var volume = volume
+            volume.used = volume.mountPath.flatMap(Self.usedShare)
+            return volume
+        }
     }
 
     /// Finder's answer; nil until Finder has given one.
@@ -129,7 +141,7 @@ final class DiskStore: ObservableObject {
     /// Mounts or unmounts; never forced, so a volume in use stays connected.
     func setMounted(_ volume: Volume, _ mount: Bool) {
         guard mount || canDisconnect(volume) == true else {
-            errors[volume.id] = "访达不允许推出这块盘"
+            errors[volume.id] = String(localized: "Finder does not let you eject this disk")
             return
         }
         guard !busy.contains(volume.id),
@@ -158,8 +170,10 @@ final class DiskStore: ObservableObject {
         let status = DADissenterGetStatus(dissenter)
         // Disk Arbitration reports either its own code or a wrapped errno.
         let busyCodes = [Int32(truncatingIfNeeded: kDAReturnBusy), Int32(0xC000) | EBUSY]
-        if busyCodes.contains(status) { return "有程序正在使用，没有断开" }
-        let action = mounting ? "挂载失败" : "断开失败"
-        return action + String(format: "（0x%X）", UInt32(bitPattern: status))
+        if busyCodes.contains(status) { return String(localized: "In use by a program, still connected") }
+        let code = String(format: "0x%X", UInt32(bitPattern: status))
+        return mounting
+            ? String(localized: "Could not connect (\(code))")
+            : String(localized: "Could not disconnect (\(code))")
     }
 }

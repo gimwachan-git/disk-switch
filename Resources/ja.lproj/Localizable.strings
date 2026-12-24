@@ -1,0 +1,9 @@
+"DiskSwitch" = "ディスクスイッチ";
+"No external disks" = "外付けディスクはありません";
+"Allow DiskSwitch to control Finder…" = "Finderの制御を許可してください…";
+"Open at Login" = "ログイン時に開く";
+"Quit" = "終了";
+"Finder does not let you eject this disk" = "Finderでは取り出せないディスクです";
+"In use by a program, still connected" = "使用中のため切断できません";
+"Could not connect (%@)" = "接続できません（%@）";
+"Could not disconnect (%@)" = "切断できません（%@）";

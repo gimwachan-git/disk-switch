@@ -1,105 +1,152 @@
-import ServiceManagement
 import SwiftUI
 
 struct MenuView: View {
     @ObservedObject var store: DiskStore
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    /// Shows every icon as if the pointer were on it, for snapshots.
+    var showsUsage = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.volumes.isEmpty {
-                Text("没有外接磁盘").foregroundStyle(.secondary).padding(14)
+                Text("No external disks").foregroundStyle(.secondary).padding(14)
             }
-            ForEach(store.volumes) { VolumeRow(store: store, volume: $0) }
+            ForEach(store.volumes) { VolumeRow(store: store, volume: $0, showsUsage: showsUsage) }
             if store.finderNotAllowed {
-                Button("请允许“磁盘开关”控制访达…") { openAutomationSettings() }
+                Button("Allow DiskSwitch to control Finder…") { openAutomationSettings() }
                     .buttonStyle(.link)
                     .font(.callout)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
             }
-            Divider().padding(.vertical, 4)
-            HStack {
-                Toggle("开机启动", isOn: $opensAtLogin)
-                    .toggleStyle(.checkbox)
-                    .onChange(of: opensAtLogin) { _, on in setOpensAtLogin(on) }
-                Spacer()
-                Button("退出") { NSApp.terminate(nil) }.buttonStyle(.plain)
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
         }
         .padding(.vertical, 6)
-        .frame(width: 270)
-        .onAppear { store.askFinder() }
+        .frame(width: 210)
     }
 
     private func openAutomationSettings() {
         let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
         NSWorkspace.shared.open(URL(string: pane)!)
     }
-
-    private func setOpensAtLogin(_ on: Bool) {
-        guard on != (SMAppService.mainApp.status == .enabled) else { return }
-        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
-        opensAtLogin = SMAppService.mainApp.status == .enabled
-    }
 }
 
 private struct VolumeRow: View {
     @ObservedObject var store: DiskStore
     let volume: Volume
+    let showsUsage: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: volume.isMounted ? "externaldrive.fill" : "externaldrive")
-                .font(.title3)
-                .foregroundStyle(volume.isMounted ? .primary : .tertiary)
-                .frame(width: 24)
+        HStack(spacing: 9) {
+            VolumeIcon(volume: volume, showsUsage: showsUsage)
             VStack(alignment: .leading, spacing: 1) {
                 Text(volume.name).lineLimit(1)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(store.errors[volume.id] == nil ? Color.secondary : .red)
+                if let error = store.errors[volume.id] {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture { openInFinder() }
-            Spacer()
+            Spacer(minLength: 0)
             control
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
     }
 
     @ViewBuilder private var control: some View {
-        if volume.isMounted, store.canDisconnect(volume) != true {
-            if store.canDisconnect(volume) == false {
-                Image(systemName: "lock.fill")
-                    .foregroundStyle(.tertiary)
-                    .help("访达不允许推出这块盘")
-            }
-        } else if store.busy.contains(volume.id) {
-            ProgressView().controlSize(.small)
-        } else {
+        let isWaitingForFinder = volume.isMounted && store.canDisconnect(volume) == nil
+        if volume.isMounted, store.canDisconnect(volume) == false {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(.tertiary)
+                .frame(width: 28)
+                .help("Finder does not let you eject this disk")
+        } else if !(isWaitingForFinder && store.finderNotAllowed) {
+            let isLoading = isWaitingForFinder || store.busy.contains(volume.id)
             Toggle(volume.name, isOn: Binding(
                 get: { volume.isMounted }, set: { store.setMounted(volume, $0) }))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(CompactSwitchStyle(isLoading: isLoading))
+                .allowsHitTesting(!isLoading)
         }
-    }
-
-    private var detail: String {
-        if let error = store.errors[volume.id] { return error }
-        guard volume.isMounted else { return "已断开" }
-        guard let free = volume.free else { return "已连接" }
-        return "剩余 " + ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
     }
 
     private func openInFinder() {
         guard let path = volume.mountPath else { return }
         NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    }
+}
+
+/// Disk icon inside a ring of its used space; the pointer turns the icon into the percentage.
+private struct VolumeIcon: View {
+    let volume: Volume
+    let showsUsage: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        ZStack {
+            if let used = volume.used {
+                Circle().stroke(.quaternary, lineWidth: 3.5).padding(1.75)
+                Circle()
+                    .trim(from: 0, to: used)
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(1.75)
+            }
+            if let used = volume.used, isHovered || showsUsage {
+                Text(used, format: .percent.precision(.fractionLength(0)))
+                    .font(.system(size: 10, weight: .medium))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .padding(.horizontal, 3)
+            } else {
+                Image(systemName: volume.isMounted ? "externaldrive.fill" : "externaldrive")
+                    .font(.system(size: 13))
+                    .foregroundStyle(volume.isMounted ? .primary : .tertiary)
+            }
+        }
+        .frame(width: 30, height: 30)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .accessibilityElement()
+        .accessibilityLabel(volume.name)
+        .accessibilityValue(volume.used?.formatted(.percent.precision(.fractionLength(0))) ?? "")
+    }
+}
+
+/// Narrower than the smallest system switch, with a round knob (the owner's reference).
+/// While loading, the knob stops in the middle and becomes a spinner.
+private struct CompactSwitchStyle: ToggleStyle {
+    let isLoading: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Capsule()
+                .fill(configuration.isOn && !isLoading ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                .frame(width: 28, height: 16)
+                .overlay(alignment: isLoading ? .center : configuration.isOn ? .trailing : .leading) {
+                    ZStack {
+                        if isLoading { Spinner() } else { Circle().fill(.white) }
+                    }
+                    .frame(width: 12, height: 12)
+                    .padding(2)
+                }
+                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+                .animation(.easeOut(duration: 0.15), value: isLoading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(configuration) }
+    }
+}
+
+private struct Spinner: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8
+            Circle()
+                .trim(from: 0, to: 0.7)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(1)
+                .rotationEffect(.degrees(turn * 360))
+        }
     }
 }

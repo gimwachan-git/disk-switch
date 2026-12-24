@@ -1,0 +1,9 @@
+"DiskSwitch" = "磁盘开关";
+"No external disks" = "没有外接磁盘";
+"Allow DiskSwitch to control Finder…" = "请允许“磁盘开关”控制访达…";
+"Open at Login" = "开机启动";
+"Quit" = "退出";
+"Finder does not let you eject this disk" = "访达不允许推出这块盘";
+"In use by a program, still connected" = "有程序正在使用，没有断开";
+"Could not connect (%@)" = "挂载失败（%@）";
+"Could not disconnect (%@)" = "断开失败（%@）";

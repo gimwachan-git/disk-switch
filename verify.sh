@@ -6,6 +6,16 @@ bin=build/DiskSwitch.app/Contents/MacOS/DiskSwitch
 fail() { echo "FAIL: $*" >&2; exit 1; }
 state() { "$bin" --list | grep -F " $1 " | awk '{ print $(NF-1) }'; }
 
+# Every language has the same texts, and no text is left in the code.
+keys() { plutil -convert json -o - "$1" | python3 -I -c 'import json,sys; print("\n".join(sorted(json.load(sys.stdin))))'; }
+for lang in zh-Hans ja; do
+    for f in Localizable InfoPlist; do
+        [ "$(keys Resources/en.lproj/$f.strings)" = "$(keys Resources/$lang.lproj/$f.strings)" ] || fail "$lang $f.strings differs from en"
+    done
+done
+if python3 -I -c 'import glob,re,sys; sys.exit(not any(re.search("[\u3040-\u30ff\u4e00-\u9fff]", open(f).read()) for f in glob.glob("Sources/*.swift")))'; then fail "untranslated text in Sources"; fi
+echo "ok: en, zh-Hans and ja have the same texts"
+
 ./build.sh
 codesign --verify --strict build/DiskSwitch.app
 

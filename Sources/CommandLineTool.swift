@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 /// Drives the same DiskStore as the menu, for checks from a terminal:
-///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png>
+///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]
 enum CommandLineTool {
     static func run(_ args: [String]) {
         let store = DiskStore()
@@ -26,10 +26,10 @@ enum CommandLineTool {
             wait(TimeInterval(args[1]) ?? 10)
             changes.cancel()
             exit(0)
-        case "--snapshot" where args.count == 2:
-            snapshot(store, to: args[1])
+        case "--snapshot" where args.count == 2 || args.dropFirst(2) == ["hover"]:
+            snapshot(store, to: args[1], showsUsage: args.count == 3)
         default:
-            fail("usage: --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png>")
+            fail("usage: --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]")
         }
         for v in store.volumes {
             print(v.id, v.name, v.isMounted ? "on" : "off", state(store.canDisconnect(v), v),
@@ -57,9 +57,9 @@ enum CommandLineTool {
         exit(2)
     }
 
-    private static func snapshot(_ store: DiskStore, to path: String) {
+    private static func snapshot(_ store: DiskStore, to path: String, showsUsage: Bool) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        let view = NSHostingView(rootView: MenuView(store: store).background(Color(nsColor: .windowBackgroundColor)))
+        let view = NSHostingView(rootView: MenuView(store: store, showsUsage: showsUsage).background(Color(nsColor: .windowBackgroundColor)))
         view.frame.size = view.fittingSize
         let window = NSWindow(
             contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)

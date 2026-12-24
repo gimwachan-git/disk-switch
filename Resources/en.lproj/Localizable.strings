@@ -1,0 +1,9 @@
+"DiskSwitch" = "DiskSwitch";
+"No external disks" = "No external disks";
+"Allow DiskSwitch to control Finder…" = "Allow DiskSwitch to control Finder…";
+"Open at Login" = "Open at Login";
+"Quit" = "Quit";
+"Finder does not let you eject this disk" = "Finder does not let you eject this disk";
+"In use by a program, still connected" = "In use by a program, still connected";
+"Could not connect (%@)" = "Could not connect (%@)";
+"Could not disconnect (%@)" = "Could not disconnect (%@)";

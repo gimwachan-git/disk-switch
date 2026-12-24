@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 app=build/DiskSwitch.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp -R Resources/*.lproj "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 swiftc -O -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$app/Contents/MacOS/DiskSwitch"
 codesign --force --sign - "$app"

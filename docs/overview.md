@@ -20,7 +20,8 @@ A macOS menu bar app that lets the owner connect and disconnect external volumes
 - List external volumes, mounted or not
 - One switch per volume: mount / unmount
 - Offer to disconnect only what Finder lets the owner eject
-- Open at login (off until the owner turns it on)
+- UI in English, Simplified Chinese and Japanese, following the system language
+- Right click on the menu bar icon: open at login (off until the owner turns it on) and quit
 
 ## Out of Scope (for now)
 

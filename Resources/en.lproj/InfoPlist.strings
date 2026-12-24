@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "DiskSwitch";
+"NSAppleEventsUsageDescription" = "DiskSwitch asks Finder which disks can be ejected, to match what Finder shows.";

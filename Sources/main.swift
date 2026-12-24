@@ -1,16 +1,13 @@
-import SwiftUI
+import AppKit
 
-struct DiskSwitchApp: App {
-    @StateObject private var store = DiskStore()
-
-    var body: some Scene {
-        MenuBarExtra("磁盘开关", systemImage: "externaldrive") { MenuView(store: store) }
-            .menuBarExtraStyle(.window)
-    }
-}
-
-if CommandLine.arguments.count > 1 {
-    CommandLineTool.run(Array(CommandLine.arguments.dropFirst()))
+// macOS itself reads "-AppleLanguages (ja)", which shows the app in another language.
+let arguments = Array(CommandLine.arguments.dropFirst().prefix { $0 != "-AppleLanguages" })
+if !arguments.isEmpty {
+    CommandLineTool.run(arguments)
 } else {
-    DiskSwitchApp.main()
+    // NSApplication does not keep its delegate alive.
+    withExtendedLifetime(StatusItem()) {
+        NSApplication.shared.delegate = $0
+        NSApplication.shared.run()
+    }
 }
