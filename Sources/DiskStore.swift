@@ -16,8 +16,11 @@ struct Volume: Identifiable, Equatable {
 /// External volumes, kept in step with macOS through Disk Arbitration events
 /// (the same source Finder uses), so there is no polling.
 final class DiskStore: ObservableObject {
-    @Published private(set) var volumes: [Volume] = []
-    @Published private(set) var busy: Set<String> = []
+    /// The running app's store, for the switches in Control Center.
+    static weak var app: DiskStore?
+
+    @Published private(set) var volumes: [Volume] = [] { didSet { noteControlChanges(since: oldValue) } }
+    @Published private(set) var busy: Set<String> = [] { didSet { reloadControlsIfNeeded() } }
     @Published private(set) var errors: [String: String] = [:]
     /// Mount path -> whether Finder lets it be ejected.
     @Published private(set) var ejectable: [String: Bool] = [:]
@@ -29,12 +32,20 @@ final class DiskStore: ObservableObject {
     private var toDisconnect: Set<String> = []
     /// For checks: lists disk images instead of external disks.
     private let diskImages: Bool
+    /// False in the Control Center extension, which may only read.
+    private let asksFinder: Bool
+
+    /// Asks Control Center to read its switches again.
+    var reloadControls: (() -> Void)?
+    private var controlsAreOutdated = false
+    /// Being switched in Control Center, which reads that switch again by itself.
+    private var switchedByControl: Set<String> = []
 
     private let session = DASessionCreate(kCFAllocatorDefault)!
     private static let efiPartition = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 
-    init(memory: SwitchMemory? = nil, diskImages: Bool = false) {
-        (self.memory, self.diskImages) = (memory, diskImages)
+    init(memory: SwitchMemory? = nil, diskImages: Bool = false, asksFinder: Bool = true) {
+        (self.memory, self.diskImages, self.asksFinder) = (memory, diskImages, asksFinder)
         let me = Unmanaged.passUnretained(self).toOpaque()
         DARegisterDiskAppearedCallback(session, nil, { disk, ctx in
             DiskStore.from(ctx).update(disk)
@@ -47,6 +58,8 @@ final class DiskStore: ObservableObject {
         }, me)
         DASessionSetDispatchQueue(session, .main)
     }
+
+    deinit { DASessionSetDispatchQueue(session, nil) }
 
     private static func from(_ ctx: UnsafeMutableRawPointer?) -> DiskStore {
         Unmanaged<DiskStore>.fromOpaque(ctx!).takeUnretainedValue()
@@ -137,7 +150,7 @@ final class DiskStore: ObservableObject {
     /// Finder learns about a new volume about a second after Disk Arbitration
     /// does, so ask again until it knows every mounted one.
     func askFinder(attempts: Int = 20) {
-        guard !isAskingFinder else { return }
+        guard asksFinder, !isAskingFinder else { return }
         isAskingFinder = true
         Finder.ejectableDisks { [self] result in
             isAskingFinder = false
@@ -158,6 +171,21 @@ final class DiskStore: ObservableObject {
             toDisconnect.remove(volume.id)
             if canDisconnect { setMounted(volume, false) }
         }
+    }
+
+    private func noteControlChanges(since old: [Volume]) {
+        func shown(_ volumes: [Volume]) -> Set<[String]> {
+            Set(volumes.filter { !switchedByControl.contains($0.id) }.map { [$0.id, $0.name, $0.mountPath ?? ""] })
+        }
+        if shown(old) != shown(volumes) { controlsAreOutdated = true }
+        reloadControlsIfNeeded()
+    }
+
+    /// Not while a disk is being switched: its switch would read the old state and jump back.
+    private func reloadControlsIfNeeded() {
+        guard controlsAreOutdated, busy.isEmpty else { return }
+        controlsAreOutdated = false
+        reloadControls?()
     }
 
     // MARK: - Actions
@@ -193,6 +221,27 @@ final class DiskStore: ObservableObject {
             DADiskMount(disk, nil, DADiskMountOptions(kDADiskMountOptionDefault), done, ctx)
         } else {
             DADiskUnmount(disk, DADiskUnmountOptions(kDADiskUnmountOptionDefault), done, ctx)
+        }
+    }
+
+    /// For Control Center: switches and waits. Returns what went wrong.
+    @MainActor func switchDisk(uuid: String, on: Bool) async -> String? {
+        await waitUntilKnown()
+        guard let volume = volumes.first(where: { $0.uuid == uuid }) else { return String(localized: "Not plugged in") }
+        guard volume.isMounted != on else { return nil }
+        if !on, finderNotAllowed { return String(localized: "Allow DiskSwitch to control Finder…") }
+        switchedByControl.insert(volume.id)
+        defer { switchedByControl.remove(volume.id) }
+        setMounted(volume, on)
+        while busy.contains(volume.id) { try? await Task.sleep(for: .milliseconds(50)) }
+        return errors[volume.id]
+    }
+
+    /// The click may have started the app: the disks and Finder's answers arrive a moment later.
+    @MainActor func waitUntilKnown() async {
+        for _ in 0..<100 where volumes.isEmpty
+            || !finderNotAllowed && volumes.contains(where: { $0.isMounted && canDisconnect($0) == nil }) {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 

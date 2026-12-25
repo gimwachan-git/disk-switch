@@ -19,8 +19,7 @@ enum CommandLineTool {
         case "--set" where args.count == 3:
             let matches = store.volumes.filter { $0.name == args[1] }
             guard matches.count == 1 else { fail("need exactly one volume named \(args[1])") }
-            store.setMounted(matches[0], args[2] == "on")
-            for _ in 0..<300 where !store.busy.isEmpty { wait(0.1) }
+            switchDisk(store, matches[0], on: args[2] == "on")
             wait(0.5)
             waitForFinder(store)
         case "--watch" where args.count == 2:
@@ -47,15 +46,19 @@ enum CommandLineTool {
     private static func restartTest(_ args: [String]) {
         let memory = SwitchMemory(defaults: UserDefaults(suiteName: "com.gimwa.disk-switch.test")!, boot: args[0])
         let store = DiskStore(memory: memory, diskImages: true)
+        var reloads = 0
+        store.reloadControls = { reloads += 1 }
         wait(1)
         waitForFinder(store)
         if args.count == 3, let volume = store.volumes.first(where: { $0.name == args[1] }) {
-            store.setMounted(volume, args[2] == "on")
+            reloads = 0
+            switchDisk(store, volume, on: args[2] == "on")
         }
         wait(0.5)
         for _ in 0..<100 where !store.busy.isEmpty { wait(0.1) }
         wait(0.5)
         for volume in store.volumes { print(volume.name, volume.isMounted ? "on" : "off", store.errors[volume.id] ?? "") }
+        print("reloads", reloads)
         exit(0)
     }
 
@@ -93,6 +96,17 @@ enum CommandLineTool {
 
     private static func wait(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    /// The same way as a switch in Control Center.
+    private static func switchDisk(_ store: DiskStore, _ volume: Volume, on: Bool) {
+        guard let uuid = volume.uuid else { return store.setMounted(volume, on) }
+        var isDone = false
+        Task { @MainActor in
+            _ = await store.switchDisk(uuid: uuid, on: on)
+            isDone = true
+        }
+        for _ in 0..<600 where !isDone { wait(0.05) }
     }
 
     private static func waitForFinder(_ store: DiskStore) {

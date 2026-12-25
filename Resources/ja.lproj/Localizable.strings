@@ -16,3 +16,11 @@
 "Checking…" = "確認中…";
 "Installing…" = "インストール中…";
 "Version and updates" = "バージョンと更新";
+"Disk" = "ディスク";
+"Choose a disk" = "ディスクを選択";
+"Connected" = "接続中";
+"Disconnected" = "切断済み";
+"Not plugged in" = "未接続";
+"Connects or disconnects an external disk." = "外部ディスクを接続または切断します。";
+"Connect or disconnect a disk" = "ディスクを接続または切断";
+"Show in Menu Bar" = "メニューバーに表示";

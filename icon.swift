@@ -1,4 +1,5 @@
 // Draws every icon in Resources (app, menu bar, disk list): swift icon.swift
+// build.sh draws the symbols for Control Center with it: swift icon.swift symbols <folder.xcassets>
 // A disk split by a bolt: outline on the left (off), solid on the right (on).
 // Own drawing on purpose: Apple's symbols may not be used in app icons.
 import AppKit
@@ -128,6 +129,99 @@ func drawDisk(_ c: CGContext, _ look: Look = .split, line: CGFloat, disk diskCol
     c.setFillColor(boltColor)
     c.addPath(bolt)
     c.fillPath()
+}
+
+/// The same disk as one path, for a symbol: the only kind of icon that Control Center takes.
+func diskPath(isOn: Bool) -> CGPath {
+    let line: CGFloat = 42, i = line / 2
+    let light = CGPath(ellipseIn: CGRect(x: 212, y: -122, width: 46, height: 46), transform: nil)
+    let edge = CGMutablePath()
+    edge.addLines(between: isOn ? [p(-320, -22), p(320, -22)] : [p(-295, -22), p(295, -22)])
+    if isOn {
+        let disk = rounded([p(-232, 165), p(232, 165), p(310, -15), p(310, -175), p(-310, -175), p(-310, -15)], radius: 60)
+        return disk.subtracting(edge.copy(strokingWithWidth: line * 0.7, lineCap: .butt, lineJoin: .miter, miterLimit: 10)).subtracting(light)
+    } else {
+        let outline = rounded([p(-232 + i * 0.7, 165 - i), p(232 - i * 0.7, 165 - i), p(310 - i, -15 - i * 0.2),
+                               p(310 - i, -175 + i), p(-310 + i, -175 + i), p(-310 + i, -15 - i * 0.2)], radius: 46)
+        return outline.copy(strokingWithWidth: line, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+            .union(edge.copy(strokingWithWidth: line, lineCap: .butt, lineJoin: .miter, miterLimit: 10)).union(light)
+    }
+}
+
+/// Letters stand on the disk: the small size of a control shows no name.
+func saveSymbol(_ name: String, disk: CGPath, letters: String, in assets: URL) throws {
+    let shape = CGMutablePath()
+    shape.addPath(disk)
+    if !letters.isEmpty { shape.addPath(letterPath(letters)) }
+    // Middle at 0,-35 (half the height of a capital letter); SVG counts down.
+    let box = shape.boundingBoxOfPath, size: CGFloat = letters.isEmpty ? 100 / 620 : 0.18
+    var place = CGAffineTransform(translationX: 0, y: -box.midY)
+        .concatenating(CGAffineTransform(scaleX: size, y: -size)).concatenating(CGAffineTransform(translationX: 0, y: -35))
+    var d = ""
+    shape.copy(using: &place)!.applyWithBlock { e in
+        let q = e.pointee.points
+        func t(_ n: Int) -> String { (0..<n).map { String(format: "%.1f %.1f", q[$0].x, q[$0].y) }.joined(separator: " ") }
+        switch e.pointee.type {
+        case .moveToPoint: d += "M" + t(1)
+        case .addLineToPoint: d += "L" + t(1)
+        case .addQuadCurveToPoint: d += "Q" + t(2)
+        case .addCurveToPoint: d += "C" + t(3)
+        default: d += "Z"
+        }
+    }
+    let line2 = { (id: String, y: Int) in "<line id=\"\(id)\" x1=\"0\" x2=\"3300\" y1=\"\(y)\" y2=\"\(y)\" stroke=\"black\"/>" }
+    let guides = line2("Baseline-S", 700) + line2("Capline-S", 630) + line2("Baseline-M", 1130) + line2("Capline-M", 1060)
+        + line2("Baseline-L", 1560) + line2("Capline-L", 1490)
+        + "<line id=\"left-margin-Regular-M\" x1=\"1390\" x2=\"1390\" y1=\"1030\" y2=\"1150\" stroke=\"black\"/>"
+        + "<line id=\"right-margin-Regular-M\" x1=\"1510\" x2=\"1510\" y1=\"1030\" y2=\"1150\" stroke=\"black\"/>"
+    let svg = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+        <g id="Notes"><rect width="3300" height="2200" fill="white"/><text id="template-version" x="3036" y="1933">Template v.3.0</text></g>
+        <g id="Guides">\(guides)</g>
+        <g id="Symbols"><g id="Regular-M" transform="matrix(1 0 0 1 1450 1130)"><path d="\(d)"/></g></g>
+        </svg>
+
+        """
+    let folder = assets.appendingPathComponent("\(name).symbolset")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try svg.write(to: folder.appendingPathComponent("\(name).svg"), atomically: true, encoding: .utf8)
+    try "{\"info\":{\"author\":\"xcode\",\"version\":1},\"symbols\":[{\"filename\":\"\(name).svg\",\"idiom\":\"universal\"}]}\n"
+        .write(to: folder.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+}
+
+let letterFont = CTFontCreateWithName("ArialRoundedMTBold" as CFString, 480, nil)
+
+/// At most 760 wide, above the middle of the disk.
+func letterPath(_ letters: String) -> CGPath {
+    let row = CGMutablePath()
+    for character in letters.uppercased().utf16 {
+        var character = character, glyph = CGGlyph()
+        CTFontGetGlyphsForCharacters(letterFont, &character, &glyph, 1)
+        let letter = CTFontCreatePathForGlyph(letterFont, glyph, nil)!
+        let left = row.isEmpty ? 0 : row.boundingBoxOfPath.maxX + 45
+        row.addPath(letter, transform: CGAffineTransform(translationX: left - letter.boundingBoxOfPath.minX, y: 0))
+    }
+    let box = row.boundingBoxOfPath, narrow = min(1, 760 / box.width)
+    var place = CGAffineTransform(translationX: -box.midX, y: -min(0, box.minY))
+        .concatenating(CGAffineTransform(scaleX: narrow, y: 1)).concatenating(CGAffineTransform(translationX: 0, y: 225))
+    return row.copy(using: &place)!
+}
+
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "symbols" {
+    let assets = URL(fileURLWithPath: CommandLine.arguments[2])
+    let letters = "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init)
+    for (name, disk) in [("disk.on", diskPath(isOn: true)), ("disk.off", diskPath(isOn: false))] {
+        try saveSymbol(name, disk: disk, letters: "", in: assets)
+        for one in letters {
+            for text in [one] + letters.map({ one + $0 }) {
+                try saveSymbol("\(name).\(text)", disk: disk, letters: text, in: assets)
+            }
+        }
+    }
+    try "{\"info\":{\"author\":\"xcode\",\"version\":1}}\n"
+        .write(to: assets.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+    exit(0)
 }
 
 let set = FileManager.default.temporaryDirectory.appendingPathComponent("AppIcon.iconset")

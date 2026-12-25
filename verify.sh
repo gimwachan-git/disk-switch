@@ -13,17 +13,35 @@ for lang in zh-Hans ja; do
         [ "$(keys Resources/en.lproj/$f.strings)" = "$(keys Resources/$lang.lproj/$f.strings)" ] || fail "$lang $f.strings differs from en"
     done
 done
-if python3 -I -c 'import glob,re,sys; sys.exit(not any(re.search("[\u3040-\u30ff\u4e00-\u9fff]", open(f).read()) for f in glob.glob("Sources/*.swift")))'; then fail "untranslated text in Sources"; fi
+if python3 -I -c 'import glob,re,sys; sys.exit(not any(re.search("[\u3040-\u30ff\u4e00-\u9fff]", open(f).read()) for f in glob.glob("Sources/*.swift") + glob.glob("Controls/*.swift")))'; then fail "untranslated text in Sources"; fi
 echo "ok: en, zh-Hans and ja have the same texts"
 
 ./build.sh
 codesign --verify --strict build/DiskSwitch.app
 
+# Without these, macOS ignores the Control Center switch or refuses to run it.
+controls=build/DiskSwitch.app/Contents/PlugIns/DiskSwitchControls.appex
+codesign --verify --strict "$controls"
+codesign -d --entitlements - --xml "$controls" 2>/dev/null | grep -q app-sandbox || fail "the Control Center extension has no sandbox"
+for bundle in build/DiskSwitch.app "$controls"; do
+    for name in SwitchDisk ChooseDisk DiskEntity DiskQuery; do
+        grep -q "\"$name\"" "$bundle/Contents/Resources/Metadata.appintents/extract.actionsdata" || fail "$bundle does not describe $name"
+    done
+done
+for icon in disk.on disk.off disk.on.a disk.off.9 disk.on.aw disk.off.b1; do
+    xcrun assetutil --info "$controls/Contents/Resources/Assets.car" | grep -q "\"Name\" : \"$icon\"" || fail "no icon $icon"
+done
+echo "ok: the Control Center extension is complete"
+# At the same time as the rest: it uses copies of the app and no disks.
+./verify-update.sh > build/verify-update.log 2>&1 & update_test=$!
+
 # A volume that was switched off stays off after a restart. The restart is pretended, and
 # the volume is a small disk image, so no real disk is touched.
 image=build/restart-test.dmg
 test_volume=DiskSwitchTest$$
-restart() { "$bin" --restart-test "$@" | grep "^$test_volume "; }
+restart() { "$bin" --restart-test "$@" > build/restart.txt; grep "^$test_volume " build/restart.txt; }
+# A reload during a slow switch in Control Center makes that switch jump back.
+reloads() { [ "$(sed -n 's/^reloads //p' build/restart.txt)" = "$1" ] || fail "Control Center reloads: $2 ($(cat build/restart.txt))"; }
 expect() { [ "$(echo "$2" | cut -d" " -f2)" = "$1" ] || fail "restart test: $3 (got: $2)"; }
 hdiutil create -quiet -size 20m -fs APFS -volname "$test_volume" -ov "$image" 2>/dev/null
 defaults delete com.gimwa.disk-switch.test >/dev/null 2>&1 || true
@@ -32,8 +50,10 @@ end_restart_test() { hdiutil detach -quiet "$image_disk" || true; defaults delet
 trap end_restart_test EXIT
 expect on "$(restart 1)" "a volume never switched off was disconnected"
 expect off "$(restart 1 "$test_volume" off)" "did not switch off"
+reloads 0 "its own switch reloaded all of them"
 diskutil quiet mount "$test_volume"
 expect off "$(restart 2)" "still connected after a restart"
+reloads 2 "expected one for the disk and one for its disconnection"
 diskutil quiet mount "$test_volume"
 expect on "$(restart 2)" "disconnected again without a restart"
 expect on "$(restart 3)" "disconnected although it was switched on again elsewhere"
@@ -50,6 +70,7 @@ kill "$holder"; wait "$holder" 2>/dev/null || true
 trap - EXIT
 end_restart_test
 echo "ok: switches keep their position over a restart"
+echo "ok: Control Center is told about changes from elsewhere, not about its own"
 
 home=$(df "$HOME" | awk 'NR==2 { sub("/dev/", "", $1); print $1 }')
 if "$bin" --list | grep -q "^$home "; then
@@ -84,5 +105,6 @@ if [ $# -eq 1 ]; then
     if grep -vq "$v o" build/watch.txt; then fail "the $v row disappeared during a change"; fi
     echo "ok: follows changes made by other programs"
 fi
-./verify-update.sh
+wait "$update_test" || { cat build/verify-update.log; fail "updates"; }
+grep "^ok" build/verify-update.log
 echo "VERIFY OK"

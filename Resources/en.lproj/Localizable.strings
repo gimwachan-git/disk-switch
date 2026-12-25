@@ -16,3 +16,11 @@
 "Checking…" = "Checking…";
 "Installing…" = "Installing…";
 "Version and updates" = "Version and updates";
+"Disk" = "Disk";
+"Choose a disk" = "Choose a disk";
+"Connected" = "Connected";
+"Disconnected" = "Disconnected";
+"Not plugged in" = "Not plugged in";
+"Connects or disconnects an external disk." = "Connects or disconnects an external disk.";
+"Connect or disconnect a disk" = "Connect or disconnect a disk";
+"Show in Menu Bar" = "Show in Menu Bar";

@@ -6,3 +6,5 @@
 - [0004 Release a signed and notarized app on GitHub](0004-release-signed-and-notarized.md): "no automatic updates" part superseded by 0005
 - [0005 Update the app from inside its list, with Sparkle](0005-update-with-sparkle.md): Accepted
 - [0006 Keep switched-off volumes off after a restart](0006-remember-switched-off-volumes.md): Accepted
+- [0007 Put the switches in Control Center](0007-switches-in-control-center.md): Accepted
+- [0008 Show two letters of the disk in Control Center](0008-two-letters-in-the-small-icon.md): Accepted

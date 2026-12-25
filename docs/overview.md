@@ -20,10 +20,11 @@ A macOS menu bar app that lets the owner connect and disconnect external volumes
 - List external volumes, mounted or not
 - One switch per volume: mount / unmount
 - A volume switched off stays off after the Mac restarts (ADR-0006)
+- The same switches in Control Center, and a menu bar icon that can be hidden (ADR-0007, ADR-0008)
 - Offer to disconnect only what Finder lets the owner eject
 - UI in English, Simplified Chinese and Japanese, following the system language
 - A signed and notarized zip on GitHub Releases (ADR-0004)
-- Right click on the menu bar icon: check for updates, open at login (off until the owner turns it on) and quit
+- Right click on the menu bar icon: show or hide the icon, check for updates, open at login (off until the owner turns it on) and quit
 - Updates: found, downloaded and installed inside the list (ADR-0005)
 
 ## Out of Scope (for now)

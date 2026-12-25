@@ -18,7 +18,7 @@ tag=v$version
 notes=docs/releases/$version.md
 feed=build/feed
 # What the zip was made from, so that publish cannot upload an outdated one.
-sources() { find Sources Resources Info.plist DiskSwitch.entitlements build.sh sparkle.sh -type f ! -name .DS_Store | sort | xargs shasum | shasum; }
+sources() { find Sources Controls Resources Info.plist DiskSwitch.entitlements build.sh sparkle.sh icon.swift -type f ! -name .DS_Store | sort | xargs shasum | shasum; }
 
 if [ "${1:-}" = publish ]; then
     [ -f "$zip" ] || fail "run ./release.sh first"
@@ -91,6 +91,9 @@ codesign --verify --strict --deep "$done_app"
 for part in Autoupdate Updater.app Sparkle; do
     codesign -dv "$done_app/Contents/Frameworks/Sparkle.framework/Versions/B/$part" 2>&1 | grep -q "TeamIdentifier=$team" || fail "$part is not signed by $team"
 done
+controls=$done_app/Contents/PlugIns/DiskSwitchControls.appex
+codesign -dv "$controls" 2>&1 | grep -q "TeamIdentifier=$team" || fail "the Control Center extension is not signed by $team"
+codesign -d --entitlements - --xml "$controls" 2>/dev/null | grep -q app-sandbox || fail "the Control Center extension lost its sandbox"
 xcrun stapler validate "$done_app"
 spctl --assess --type execute --verbose "$done_app"
 ditto -c -k --keepParent "$done_app" "$zip"
