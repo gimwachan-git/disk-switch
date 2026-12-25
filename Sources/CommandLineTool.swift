@@ -4,10 +4,12 @@ import SwiftUI
 
 /// Drives the same DiskStore as the menu, for checks from a terminal:
 ///   --update [install|cancel] |
+///   --restart-test <boot> [<name> on|off] |
 ///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover|open|<update step>]
 enum CommandLineTool {
     static func run(_ args: [String]) {
         if args[0] == "--update" { return update(presses: args.dropFirst().first) }
+        if args[0] == "--restart-test", [2, 4].contains(args.count) { return restartTest(Array(args.dropFirst())) }
         let store = DiskStore()
         wait(1)
         waitForFinder(store)
@@ -38,6 +40,23 @@ enum CommandLineTool {
                 store.errors[v.id] ?? "")
         }
         exit(store.errors.isEmpty ? 0 : 1)
+    }
+
+    /// Runs the store like the app does after a start of the Mac named <boot>, with a memory
+    /// of its own, for disk images only. verify.sh calls it once per pretended restart.
+    private static func restartTest(_ args: [String]) {
+        let memory = SwitchMemory(defaults: UserDefaults(suiteName: "com.gimwa.disk-switch.test")!, boot: args[0])
+        let store = DiskStore(memory: memory, diskImages: true)
+        wait(1)
+        waitForFinder(store)
+        if args.count == 3, let volume = store.volumes.first(where: { $0.name == args[1] }) {
+            store.setMounted(volume, args[2] == "on")
+        }
+        wait(0.5)
+        for _ in 0..<100 where !store.busy.isEmpty { wait(0.1) }
+        wait(0.5)
+        for volume in store.volumes { print(volume.name, volume.isMounted ? "on" : "off", store.errors[volume.id] ?? "") }
+        exit(0)
     }
 
     /// Checks for an update like the menu does, prints each step and, with "install", presses the button.

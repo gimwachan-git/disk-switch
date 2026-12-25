@@ -3,6 +3,8 @@ import DiskArbitration
 
 struct Volume: Identifiable, Equatable {
     let id: String  // BSD name, e.g. "disk8s1"
+    /// Stays the same across restarts, unlike the BSD name.
+    let uuid: String?
     var name: String
     var mountPath: String?
     var size: Int64
@@ -21,11 +23,18 @@ final class DiskStore: ObservableObject {
     @Published private(set) var ejectable: [String: Bool] = [:]
     @Published private(set) var finderNotAllowed = false
     private var isAskingFinder = false
+    /// Nil for terminal checks: they must not change what the app remembers.
+    private let memory: SwitchMemory?
+    /// Volumes to disconnect again after a restart, once Finder has said that they can be.
+    private var toDisconnect: Set<String> = []
+    /// For checks: lists disk images instead of external disks.
+    private let diskImages: Bool
 
     private let session = DASessionCreate(kCFAllocatorDefault)!
     private static let efiPartition = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 
-    init() {
+    init(memory: SwitchMemory? = nil, diskImages: Bool = false) {
+        (self.memory, self.diskImages) = (memory, diskImages)
         let me = Unmanaged.passUnretained(self).toOpaque()
         DARegisterDiskAppearedCallback(session, nil, { disk, ctx in
             DiskStore.from(ctx).update(disk)
@@ -34,7 +43,7 @@ final class DiskStore: ObservableObject {
             DiskStore.from(ctx).update(disk)
         }, me)
         DARegisterDiskDisappearedCallback(session, nil, { disk, ctx in
-            DiskStore.from(ctx).remove(disk)
+            DiskStore.from(ctx).disappeared(disk)
         }, me)
         DASessionSetDispatchQueue(session, .main)
     }
@@ -51,7 +60,7 @@ final class DiskStore: ObservableObject {
 
     private func update(_ disk: DADisk) {
         guard let id = Self.bsdName(disk) else { return }
-        guard let volume = Self.volume(id: id, disk: disk) else { return remove(disk) }
+        guard let volume = Self.volume(id: id, disk: disk, diskImages: diskImages) else { return remove(disk) }
         let mountChanged = volumes.first(where: { $0.id == id })?.mountPath != volume.mountPath
         if mountChanged { errors[id] = nil }
         // Publish once: a row that is removed and re-added flickers.
@@ -60,28 +69,43 @@ final class DiskStore: ObservableObject {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         if mountChanged, let path = volume.mountPath {
             ejectable[path] = nil
+            if let uuid = volume.uuid, let memory {
+                if memory.wasOffBeforeRestart(uuid) { toDisconnect.insert(id) }
+                memory.forget(uuid)
+            }
             askFinder()
         }
+    }
+
+    /// A disk that is plugged in again is there to be used, so macOS may mount it.
+    private func disappeared(_ disk: DADisk) {
+        if let volume = volumes.first(where: { $0.id == Self.bsdName(disk) }), let uuid = volume.uuid {
+            memory?.forget(uuid)
+        }
+        remove(disk)
     }
 
     private func remove(_ disk: DADisk) {
         guard let id = Self.bsdName(disk) else { return }
         volumes.removeAll { $0.id == id }
         busy.remove(id)
+        toDisconnect.remove(id)
         errors[id] = nil
     }
 
     /// Nil for anything that is not a user volume on a physical external disk.
-    private static func volume(id: String, disk: DADisk) -> Volume? {
-        guard let info = DADiskCopyDescription(disk) as? [CFString: Any],
-            info[kDADiskDescriptionDeviceInternalKey] as? Bool == false,
+    private static func volume(id: String, disk: DADisk, diskImages: Bool) -> Volume? {
+        guard let info = DADiskCopyDescription(disk) as? [CFString: Any] else { return nil }
+        let isDiskImage = info[kDADiskDescriptionDeviceProtocolKey] as? String == "Virtual Interface"
+        guard isDiskImage == diskImages,
+            diskImages || info[kDADiskDescriptionDeviceInternalKey] as? Bool == false,
             info[kDADiskDescriptionVolumeMountableKey] as? Bool == true,
-            info[kDADiskDescriptionDeviceProtocolKey] as? String != "Virtual Interface",
             info[kDADiskDescriptionMediaContentKey] as? String != efiPartition
         else { return nil }
         let path = (info[kDADiskDescriptionVolumePathKey] as? URL)?.path
         return Volume(
             id: id,
+            uuid: info[kDADiskDescriptionVolumeUUIDKey].map { CFUUIDCreateString(nil, ($0 as! CFUUID)) as String },
             name: info[kDADiskDescriptionVolumeNameKey] as? String ?? id,
             mountPath: path,
             size: (info[kDADiskDescriptionMediaSizeKey] as? NSNumber)?.int64Value ?? 0,
@@ -121,9 +145,18 @@ final class DiskStore: ObservableObject {
             case .success(let disks): (ejectable, finderNotAllowed) = (disks, false)
             case .failure(let failure): finderNotAllowed = failure == .notAllowed
             }
+            disconnectAgain()
             let isWaiting = volumes.contains { $0.isMounted && canDisconnect($0) == nil }
             guard isWaiting, !finderNotAllowed, attempts > 1 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.askFinder(attempts: attempts - 1) }
+        }
+    }
+
+    private func disconnectAgain() {
+        for volume in volumes where toDisconnect.contains(volume.id) {
+            guard let canDisconnect = canDisconnect(volume) else { continue }
+            toDisconnect.remove(volume.id)
+            if canDisconnect { setMounted(volume, false) }
         }
     }
 
@@ -148,6 +181,8 @@ final class DiskStore: ObservableObject {
             let disk = DADiskCreateFromBSDName(kCFAllocatorDefault, session, volume.id)
         else { return }
         busy.insert(volume.id)
+        toDisconnect.remove(volume.id)
+        if mount, let uuid = volume.uuid { memory?.forget(uuid) }
         errors[volume.id] = nil
         let ctx = Unmanaged.passRetained(Request(self, volume.id, mount)).toOpaque()
         let done: DADiskMountCallback = { _, dissenter, ctx in
@@ -163,7 +198,11 @@ final class DiskStore: ObservableObject {
 
     private func finish(_ id: String, mounting: Bool, _ dissenter: DADissenter?) {
         busy.remove(id)
-        if let dissenter { errors[id] = Self.message(dissenter, mounting: mounting) }
+        if let dissenter {
+            errors[id] = Self.message(dissenter, mounting: mounting)
+        } else if !mounting, let uuid = volumes.first(where: { $0.id == id })?.uuid {
+            memory?.rememberOff(uuid)
+        }
     }
 
     private static func message(_ dissenter: DADissenter, mounting: Bool) -> String {

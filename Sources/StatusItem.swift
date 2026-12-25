@@ -5,7 +5,7 @@ import SwiftUI
 /// SwiftUI's MenuBarExtra has no right click.
 @MainActor
 final class StatusItem: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private let store = DiskStore()
+    private let store = DiskStore(memory: SwitchMemory())
     private let update = UpdateState()
     private lazy var updater = Updater(state: update)
     private let popover = NSPopover()

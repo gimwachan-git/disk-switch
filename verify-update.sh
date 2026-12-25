@@ -5,10 +5,12 @@
 set -eu
 cd "$(dirname "$0")"
 sparkle=$PWD/$(./sparkle.sh)
-work=$PWD/build/update-test
+# On the internal disk, home folder included: for programs on an external disk macOS asks
+# the owner after every build, and the installer waits until somebody answers.
+work=$(cd "$(mktemp -d)" && pwd -P)
+[ "$(df "$work" | awk 'END { print $1 }')" = "$(df /Applications | awk 'END { print $1 }')" ] || { echo "FAIL: $work is not on the internal disk" >&2; exit 1; }
 base=com.gimwa.disk-switch.test
-rm -rf "$work"
-mkdir -p "$work/feed"
+mkdir -p "$work/feed" "$work/home/Library/Caches"
 
 cat > "$work/key.swift" <<'S'
 import CryptoKit
@@ -23,7 +25,9 @@ public=$("$work/key" "$work/test-key")
 port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$work/feed" > "$work/server.log" 2>&1 & server=$!
 trap 'kill $server 2>/dev/null || true
-    for t in install cancel changed; do defaults delete $base.$t >/dev/null 2>&1 || true; rm -rf "$HOME/Library/Caches/$base.$t"; done' EXIT
+    pkill -f "^$work/" || true
+    for t in install cancel changed; do defaults delete $base.$t >/dev/null 2>&1 || true; rm -rf "$HOME/Library/Caches/$base.$t"; done
+    rm -rf "$work"' EXIT
 
 # run <test> <mode>: an old version finds the new one; its steps go to a log.
 run() {
@@ -49,7 +53,7 @@ run() {
         --download-url-prefix "http://localhost:$port/$t/" "$feed" > "$dir/log" 2>&1 || fail "no update feed"
     [ "$t" != changed ] || printf x >> "$feed/DiskSwitch.zip"
 
-    "$app/Contents/MacOS/DiskSwitch" --update "$2" > "$dir/log" 2>&1 & pid=$!
+    CFFIXED_USER_HOME="$work/home" "$app/Contents/MacOS/DiskSwitch" --update "$2" > "$dir/log" 2>&1 & pid=$!
     for _ in $(seq 80); do
         [ ! -f "$dir/reopened" ] || break
         kill -0 $pid 2>/dev/null || [ "$t" != changed ] || break

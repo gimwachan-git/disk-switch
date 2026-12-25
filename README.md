@@ -12,6 +12,7 @@ Finder can eject an external disk, but it cannot bring it back: for that you ope
 - A volume that Finder does not let you eject (such as the one with your home folder) shows a lock. macOS asks once for permission to control Finder.
 - The disk icon is an outline when off, solid when on, and an outline with a bolt when it cannot be switched.
 - A ring around the disk icon shows how full the volume is; point at the icon for the percentage.
+- A disk you switch off stays off after a restart, as long as the app opens at login. Plugging a disk in again always connects it.
 - Looks for a new version once a day and says so under the disks; one click on "Update" downloads it, installs it and reopens the app.
 - Right-click the menu bar icon for "Check for Updates…", "Open at Login" and "Quit".
 - Unmounts are never forced: a volume in use stays connected and the row says so.
