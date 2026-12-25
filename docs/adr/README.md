@@ -8,3 +8,4 @@
 - [0006 Keep switched-off volumes off after a restart](0006-remember-switched-off-volumes.md): Accepted
 - [0007 Put the switches in Control Center](0007-switches-in-control-center.md): Accepted
 - [0008 Show two letters of the disk in Control Center](0008-two-letters-in-the-small-icon.md): Accepted
+- [0009 Show a disk that is still switching in Control Center](0009-show-a-disk-still-switching.md): Accepted

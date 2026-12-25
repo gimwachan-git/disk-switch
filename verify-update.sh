@@ -36,6 +36,8 @@ run() {
     mkdir -p "$dir/new" "$feed"
     app=$dir/DiskSwitch.app new=$dir/new/DiskSwitch.app
     cp -R build/DiskSwitch.app "$app"
+    # macOS would register the copy's extension and give the owner's Control Center switches to it.
+    rm -rf "$app/Contents/PlugIns"
     plutil -replace CFBundleIdentifier -string "$base.$t" "$app/Contents/Info.plist"
     plutil -replace SUPublicEDKey -string "$public" "$app/Contents/Info.plist"
     plutil -replace SUFeedURL -string "http://localhost:$port/$t/appcast.xml" "$app/Contents/Info.plist"

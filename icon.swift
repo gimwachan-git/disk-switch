@@ -66,6 +66,16 @@ func saveSmallIcon(_ name: String, width: Int, height: Int, look: Look) throws {
 /// split: half off, half on, with the bolt; locked: the outline with the bolt.
 enum Look { case split, off, on, locked }
 
+/// The bolt, drawn upright and turned so that its tips lie on the 45 degree line, and all that lies left and right of it.
+func boltParts() -> (bolt: CGPath, left: CGPath, right: CGPath) {
+    let length: CGFloat = 335, width: CGFloat = 84, notch: CGFloat = 24, tip: CGFloat = 52, far: CGFloat = 2000
+    let turn = CGAffineTransform(rotationAngle: -.pi / 4 + atan(tip / length))
+    func turned(_ points: [CGPoint]) -> CGPath { polygon(points.map { $0.applying(turn) }) }
+    return (turned([p(tip, length), p(-width, -notch), p(-4, -notch), p(-tip, -length), p(width, notch), p(4, notch)]),
+            turned([p(tip, far), p(tip, length), p(-width, -notch), p(-4, -notch), p(-tip, -length), p(-tip, -far), p(-far, -far), p(-far, far)]),
+            turned([p(tip, far), p(tip, length), p(4, notch), p(width, notch), p(-tip, -length), p(-tip, -far), p(far, -far), p(far, far)]))
+}
+
 /// The disk, 620 wide, with its middle at 0,0.
 func drawDisk(_ c: CGContext, _ look: Look = .split, line: CGFloat, disk diskColor: CGColor, bolt boltColor: CGColor) {
     let i = line / 2
@@ -74,15 +84,8 @@ func drawDisk(_ c: CGContext, _ look: Look = .split, line: CGFloat, disk diskCol
     let outline = [p(-232 + i * 0.7, 165 - i), p(232 - i * 0.7, 165 - i), p(310 - i, -15 - i * 0.2),
                    p(310 - i, -175 + i), p(-310 + i, -175 + i), p(-310 + i, -15 - i * 0.2)]
 
-    // The bolt, drawn upright and turned so that its tips lie on the 45 degree line.
-    let length: CGFloat = 335, width: CGFloat = 84, notch: CGFloat = 24, tip: CGFloat = 52
-    let turn = CGAffineTransform(rotationAngle: -.pi / 4 + atan(tip / length))
-    func turned(_ points: [CGPoint]) -> CGPath { polygon(points.map { $0.applying(turn) }) }
-    let far: CGFloat = 2000
     let light = CGRect(x: 212, y: -122, width: 46, height: 46)
-    let bolt = turned([p(tip, length), p(-width, -notch), p(-4, -notch), p(-tip, -length), p(width, notch), p(4, notch)])
-    let left = turned([p(tip, far), p(tip, length), p(-width, -notch), p(-4, -notch), p(-tip, -length), p(-tip, -far), p(-far, -far), p(-far, far)])
-    let right = turned([p(tip, far), p(tip, length), p(4, notch), p(width, notch), p(-tip, -length), p(-tip, -far), p(far, -far), p(far, far)])
+    let (bolt, left, right) = boltParts()
 
     c.beginTransparencyLayer(auxiliaryInfo: nil)
     c.setFillColor(diskColor)
@@ -148,26 +151,64 @@ func diskPath(isOn: Bool) -> CGPath {
     }
 }
 
-/// Letters stand on the disk: the small size of a control shows no name.
-func saveSymbol(_ name: String, disk: CGPath, letters: String, in assets: URL) throws {
+/// A disk still switching: half off, half on, with room for the bolt between them, as in the menu bar.
+func switchingDisk() -> CGPath {
+    let (bolt, left, right) = boltParts()
+    let gap = bolt.copy(strokingWithWidth: 48, lineCap: .butt, lineJoin: .miter, miterLimit: 10).union(bolt)
+    return diskPath(isOn: false).intersection(left).union(diskPath(isOn: true).intersection(right)).subtracting(gap)
+}
+
+/// The bolt cut across into parts, the top one first: a symbol can light them up one after another. Each part
+/// reaches a little into the one below; parts that only touch leave a thin line between them in the small size.
+func boltSteps(_ count: Int) -> [CGPath] {
+    let bolt = boltParts().bolt, box = bolt.boundingBoxOfPath, height = box.height / CGFloat(count), into: CGFloat = 6
+    return (1...count).map {
+        let bottom = box.maxY - CGFloat($0) * height - ($0 < count ? into : 0)
+        return bolt.intersection(CGPath(rect: CGRect(x: box.minX, y: bottom, width: box.width, height: box.maxY - CGFloat($0 - 1) * height - bottom), transform: nil))
+    }
+}
+
+/// Letters stand on the disk: the small size of a control shows no name. With steps the symbol is a variable one:
+/// the steps are parts of their own, and the last of them is the first to light up.
+func saveSymbol(_ name: String, disk: CGPath, letters: String, steps: [CGPath] = [], size: CGFloat? = nil, in assets: URL) throws {
     let shape = CGMutablePath()
     shape.addPath(disk)
     if !letters.isEmpty { shape.addPath(letterPath(letters)) }
+    let whole = shape.mutableCopy()!
+    steps.forEach { whole.addPath($0) }
     // Middle at 0,-35 (half the height of a capital letter); SVG counts down.
-    let box = shape.boundingBoxOfPath, size: CGFloat = letters.isEmpty ? 100 / 620 : 0.18
+    let box = whole.boundingBoxOfPath, size = size ?? (letters.isEmpty ? 100 / 620 : 0.18)
     var place = CGAffineTransform(translationX: 0, y: -box.midY)
         .concatenating(CGAffineTransform(scaleX: size, y: -size)).concatenating(CGAffineTransform(translationX: 0, y: -35))
-    var d = ""
-    shape.copy(using: &place)!.applyWithBlock { e in
-        let q = e.pointee.points
-        func t(_ n: Int) -> String { (0..<n).map { String(format: "%.1f %.1f", q[$0].x, q[$0].y) }.joined(separator: " ") }
-        switch e.pointee.type {
-        case .moveToPoint: d += "M" + t(1)
-        case .addLineToPoint: d += "L" + t(1)
-        case .addQuadCurveToPoint: d += "Q" + t(2)
-        case .addCurveToPoint: d += "C" + t(3)
-        default: d += "Z"
+    func drawn(_ path: CGPath) -> String {
+        var d = ""
+        path.copy(using: &place)!.applyWithBlock { e in
+            let q = e.pointee.points
+            func t(_ n: Int) -> String { (0..<n).map { String(format: "%.1f %.1f", q[$0].x, q[$0].y) }.joined(separator: " ") }
+            switch e.pointee.type {
+            case .moveToPoint: d += "M" + t(1)
+            case .addLineToPoint: d += "L" + t(1)
+            case .addQuadCurveToPoint: d += "Q" + t(2)
+            case .addCurveToPoint: d += "C" + t(3)
+            default: d += "Z"
+            }
         }
+        return d
+    }
+    // Apple's notes for a variable symbol ("Annotating custom SF Symbols"): every part is a layer in each way of
+    // drawing, and a layer that takes part says from which value on it is lit.
+    var styles = "", paths = "<path d=\"\(drawn(shape))\"/>"
+    if !steps.isEmpty {
+        let layers = steps + [shape]
+        for mode in ["monochrome-%d", "multicolor-%d:tintColor", "hierarchical-%d:primary"] {
+            for n in layers.indices {
+                let from = steps.count - 1 - n
+                let lit = n < steps.count ? String(format: "-sfsymbols-variable-threshold:%.2f", from == 0 ? 0 : Double(from) / Double(steps.count) + 0.01) : ""
+                styles += ".\(String(format: mode, n)) {\(lit)}\n"
+            }
+        }
+        styles = "<style>\n\(styles)</style>\n"
+        paths = layers.indices.map { "<path class=\"monochrome-\($0) multicolor-\($0):tintColor hierarchical-\($0):primary\" d=\"\(drawn(layers[$0]))\"/>" }.joined()
     }
     let line2 = { (id: String, y: Int) in "<line id=\"\(id)\" x1=\"0\" x2=\"3300\" y1=\"\(y)\" y2=\"\(y)\" stroke=\"black\"/>" }
     let guides = line2("Baseline-S", 700) + line2("Capline-S", 630) + line2("Baseline-M", 1130) + line2("Capline-M", 1060)
@@ -177,9 +218,9 @@ func saveSymbol(_ name: String, disk: CGPath, letters: String, in assets: URL) t
     let svg = """
         <?xml version="1.0" encoding="UTF-8"?>
         <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
-        <g id="Notes"><rect width="3300" height="2200" fill="white"/><text id="template-version" x="3036" y="1933">Template v.3.0</text></g>
+        \(styles)<g id="Notes"><rect width="3300" height="2200" fill="white"/><text id="template-version" x="3036" y="1933">Template v.\(steps.isEmpty ? "3.0" : "4.0")</text></g>
         <g id="Guides">\(guides)</g>
-        <g id="Symbols"><g id="Regular-M" transform="matrix(1 0 0 1 1450 1130)"><path d="\(d)"/></g></g>
+        <g id="Symbols"><g id="Regular-M" transform="matrix(1 0 0 1 1450 1130)">\(paths)</g></g>
         </svg>
 
         """
@@ -219,6 +260,8 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "symbols" {
             }
         }
     }
+    // As wide as a disk with its letters: the small size has to tell it apart at a glance.
+    try saveSymbol("disk.switching", disk: switchingDisk(), letters: "", steps: boltSteps(4), size: 0.22, in: assets)
     try "{\"info\":{\"author\":\"xcode\",\"version\":1}}\n"
         .write(to: assets.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
     exit(0)

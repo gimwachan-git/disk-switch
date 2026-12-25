@@ -20,7 +20,10 @@
 "Choose a disk" = "选取磁盘";
 "Connected" = "已连接";
 "Disconnected" = "已关闭";
+"Connecting…" = "正在连接…";
+"Disconnecting…" = "正在断开…";
 "Not plugged in" = "未插入";
+"DiskSwitch is not running" = "“磁盘开关”没有运行";
 "Connects or disconnects an external disk." = "连接或断开一个外置磁盘。";
 "Connect or disconnect a disk" = "连接或断开磁盘";
 "Show in Menu Bar" = "在菜单栏中显示";

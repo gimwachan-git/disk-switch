@@ -30,7 +30,7 @@ On first use, allow DiskSwitch to control Finder: it asks Finder which disks can
 
 ## Build it yourself
 
-Build and install: `./build.sh install` (needs Xcode or its Command Line Tools; the first build downloads [Sparkle](https://sparkle-project.org), which does the updating).
+Build and install: `./build.sh install` (needs Xcode or its Command Line Tools; the first build downloads [Sparkle](https://sparkle-project.org), which does the updating). It ends with a look at what macOS does with the installed app (`./verify-install.sh`). macOS shows the Control Center switches only for a build signed with a certificate: `SIGN="<certificate name>" ./build.sh install`.
 
 Check: `./verify.sh`, or `./verify.sh <volume>` to also switch that volume (it must start unmounted, and ends unmounted). Terminal checks, using the same code as the menu:
 `build/DiskSwitch.app/Contents/MacOS/DiskSwitch --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover]`

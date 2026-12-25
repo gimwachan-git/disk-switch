@@ -20,7 +20,10 @@
 "Choose a disk" = "Choose a disk";
 "Connected" = "Connected";
 "Disconnected" = "Disconnected";
+"Connecting…" = "Connecting…";
+"Disconnecting…" = "Disconnecting…";
 "Not plugged in" = "Not plugged in";
+"DiskSwitch is not running" = "DiskSwitch is not running";
 "Connects or disconnects an external disk." = "Connects or disconnects an external disk.";
 "Connect or disconnect a disk" = "Connect or disconnect a disk";
 "Show in Menu Bar" = "Show in Menu Bar";

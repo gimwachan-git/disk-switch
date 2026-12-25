@@ -5,11 +5,15 @@ import SwiftUI
 /// Drives the same DiskStore as the menu, for checks from a terminal:
 ///   --update [install|cancel] |
 ///   --restart-test <boot> [<name> on|off] |
+///   --without-app picker|switch |
+///   --press-twice <disk image> on|off |
 ///   --list | --set <name> on|off | --watch <seconds> | --snapshot <file.png> [hover|open|<update step>]
 enum CommandLineTool {
     static func run(_ args: [String]) {
         if args[0] == "--update" { return update(presses: args.dropFirst().first) }
         if args[0] == "--restart-test", [2, 4].contains(args.count) { return restartTest(Array(args.dropFirst())) }
+        if args[0] == "--without-app", args.count == 2 { return withoutApp(args[1]) }
+        if args[0] == "--press-twice", args.count == 3 { return pressTwice(args[1], on: args[2] == "on") }
         let store = DiskStore()
         wait(1)
         waitForFinder(store)
@@ -60,6 +64,64 @@ enum CommandLineTool {
         for volume in store.volumes { print(volume.name, volume.isMounted ? "on" : "off", store.errors[volume.id] ?? "") }
         print("reloads", reloads)
         exit(0)
+    }
+
+    /// What Control Center gets while the app is not running. macOS then runs the intents in the
+    /// extension, and there, as here, the app's store does not exist. "picker" prints the disks to
+    /// choose from; "switch" asks for a disk that does not exist and must fail.
+    private static func withoutApp(_ part: String) {
+        guard #available(macOS 27, *) else { fail("needs macOS 27") }
+        guard ["picker", "switch"].contains(part) else { fail("usage: --without-app picker|switch") }
+        Task { @MainActor in
+            do {
+                if part == "picker" {
+                    for disk in try await DiskQuery().suggestedEntities() { print(disk.uuid, disk.name) }
+                } else {
+                    let intent = SwitchDisk(disk: DiskEntity(uuid: "no-such-disk", name: "none"))
+                    intent.value = false
+                    _ = try await intent.perform()
+                    print("switched")
+                }
+                exit(0)
+            } catch {
+                print((error as? SwitchError)?.text ?? "\(error)")
+                exit(1)
+            }
+        }
+        wait(30)
+        fail("no answer")
+    }
+
+    /// A switch in Control Center pressed twice, for disk images only: to <on>, then back while the disk
+    /// is still switching. The second press must wait for the first and must not be carried out.
+    /// Connecting needs no Finder, so "on" can be tried where Finder must not be asked.
+    private static func pressTwice(_ name: String, on: Bool) {
+        let store = DiskStore(diskImages: true, asksFinder: !on)
+        wait(1)
+        if !on { waitForFinder(store) }
+        guard let volume = store.volumes.first(where: { $0.name == name }), let uuid = volume.uuid,
+              volume.isMounted != on else { fail("need the disk image \(name), switched \(on ? "off" : "on")") }
+        func word(_ on: Bool) -> String { on ? "on" : "off" }
+        var first: String?, second: String?
+        var returnedAfter = false
+        // The second press, as soon as the first one has started its switch.
+        let whenSwitching = store.$busy.first { !$0.isEmpty }.sink { _ in
+            Task { @MainActor in
+                second = await store.switchDisk(uuid: uuid, on: !on) ?? "ok"
+                returnedAfter = store.busy.isEmpty
+            }
+        }
+        Task { @MainActor in first = await store.switchDisk(uuid: uuid, on: on) ?? "ok" }
+        for _ in 0..<600 where first == nil || second == nil { wait(0.05) }
+        whenSwitching.cancel()
+        wait(0.5)
+        guard let first, let second else { fail("no second press: the first one did not start a switch") }
+        let isOn = store.volumes.first(where: { $0.id == volume.id })?.isMounted
+        print("first press, \(word(on)): \(first)")
+        print("second press, \(word(!on)): returned \(returnedAfter ? "after" : "before") the end of the switch, \(second)")
+        print(name, isOn.map(word) ?? "gone")
+        // A switch that failed leaves the disk as it was.
+        exit(returnedAfter && second == "ok" && isOn == (first == "ok" ? on : !on) ? 0 : 1)
     }
 
     /// Checks for an update like the menu does, prints each step and, with "install", presses the button.

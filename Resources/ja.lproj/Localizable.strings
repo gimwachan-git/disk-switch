@@ -20,7 +20,10 @@
 "Choose a disk" = "ディスクを選択";
 "Connected" = "接続中";
 "Disconnected" = "切断済み";
+"Connecting…" = "接続しています…";
+"Disconnecting…" = "切断しています…";
 "Not plugged in" = "未接続";
+"DiskSwitch is not running" = "ディスクスイッチが起動していません";
 "Connects or disconnects an external disk." = "外部ディスクを接続または切断します。";
 "Connect or disconnect a disk" = "ディスクを接続または切断";
 "Show in Menu Bar" = "メニューバーに表示";

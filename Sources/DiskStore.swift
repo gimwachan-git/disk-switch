@@ -33,7 +33,7 @@ final class DiskStore: ObservableObject {
     /// For checks: lists disk images instead of external disks.
     private let diskImages: Bool
     /// False in the Control Center extension, which may only read.
-    private let asksFinder: Bool
+    let asksFinder: Bool
 
     /// Asks Control Center to read its switches again.
     var reloadControls: (() -> Void)?
@@ -228,6 +228,12 @@ final class DiskStore: ObservableObject {
     @MainActor func switchDisk(uuid: String, on: Bool) async -> String? {
         await waitUntilKnown()
         guard let volume = volumes.first(where: { $0.uuid == uuid }) else { return String(localized: "Not plugged in") }
+        // Pressed again while the disk is still switching: that press starts nothing and only waits.
+        // Control Center reads the switch as soon as this returns, and would find the old position.
+        if busy.contains(volume.id) {
+            while busy.contains(volume.id) { try? await Task.sleep(for: .milliseconds(50)) }
+            return nil
+        }
         guard volume.isMounted != on else { return nil }
         if !on, finderNotAllowed { return String(localized: "Allow DiskSwitch to control Finder…") }
         switchedByControl.insert(volume.id)
@@ -240,7 +246,7 @@ final class DiskStore: ObservableObject {
     /// The click may have started the app: the disks and Finder's answers arrive a moment later.
     @MainActor func waitUntilKnown() async {
         for _ in 0..<100 where volumes.isEmpty
-            || !finderNotAllowed && volumes.contains(where: { $0.isMounted && canDisconnect($0) == nil }) {
+            || asksFinder && !finderNotAllowed && volumes.contains(where: { $0.isMounted && canDisconnect($0) == nil }) {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }

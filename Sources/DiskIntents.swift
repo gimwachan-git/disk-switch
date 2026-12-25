@@ -25,17 +25,18 @@ struct DiskEntity: AppEntity {
 
 @available(macOS 27, *)
 struct DiskQuery: EntityQuery {
-    // Only the app can ask Finder.
+    // Only the app can ask Finder. While it is not running, macOS seems to ask the extension all the same.
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     func entities(for ids: [String]) async throws -> [DiskEntity] { ids.compactMap(DiskEntity.init(id:)) }
 
-    /// The disks that the list has a switch for.
+    /// The disks that the list has a switch for; without the app, all external ones.
+    /// Switching asks Finder in any case, so one that must stay connected does.
     @MainActor func suggestedEntities() async throws -> [DiskEntity] {
-        guard let store = DiskStore.app else { return [] }
+        let store = DiskStore.app ?? DiskStore(asksFinder: false)
         await store.waitUntilKnown()
         return store.volumes
-            .filter { !$0.isMounted || store.canDisconnect($0) == true }
+            .filter { !store.asksFinder || !$0.isMounted || store.canDisconnect($0) == true }
             .compactMap { volume in volume.uuid.map { DiskEntity(uuid: $0, name: volume.name) } }
     }
 }
@@ -59,7 +60,9 @@ struct SwitchDisk: SetValueIntent {
     init(disk: DiskEntity) { self.disk = disk }
 
     @MainActor func perform() async throws -> some IntentResult {
-        if let error = await DiskStore.app?.switchDisk(uuid: disk.uuid, on: value) { throw SwitchError(text: error) }
+        // Without the app nothing here can switch a disk: the extension may only read.
+        guard let store = DiskStore.app else { throw SwitchError(text: String(localized: "DiskSwitch is not running")) }
+        if let error = await store.switchDisk(uuid: disk.uuid, on: value) { throw SwitchError(text: error) }
         return .result()
     }
 }

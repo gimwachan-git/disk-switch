@@ -82,5 +82,8 @@ if [ "${1:-}" = install ]; then
     pkill -x DiskSwitch || true
     rm -rf /Applications/DiskSwitch.app
     cp -R "$app" /Applications/
-    open /Applications/DiskSwitch.app
+    # In the background: the owner keeps the focus.
+    open -g /Applications/DiskSwitch.app
+    # macOS may go on running or showing parts of the app that was there before.
+    ./verify-install.sh
 fi
